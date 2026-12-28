@@ -1,0 +1,55 @@
+{
+  "name": "@feed-reader/reader-engine",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "wireit",
+    "check": "wireit",
+    "test": "wireit"
+  },
+  "wireit": {
+    "build": {
+      "command": "./build.sh",
+      "files": [
+        "CMakeLists.txt",
+        "build.sh",
+        "native/**"
+      ],
+      "output": [
+        "dist/**"
+      ]
+    },
+    "check": {
+      "command": "tsc -p tsconfig.json",
+      "dependencies": [
+        "build"
+      ],
+      "files": [
+        "src/**",
+        "test-support/**",
+        "tsconfig.json",
+        "../../tsconfig.base.json"
+      ],
+      "output": []
+    },
+    "test": {
+      "command": "vitest run",
+      "dependencies": [
+        "build"
+      ],
+      "files": [
+        "src/**",
+        "test-support/**"
+      ],
+      "output": []
+    }
+  },
+  "dependencies": {
+    "mupdf": "^1.28.6"
+  }
+}

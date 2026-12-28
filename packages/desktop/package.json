@@ -14,7 +14,10 @@
   "wireit": {
     "dev": {
       "command": "vite",
-      "service": true
+      "service": true,
+      "dependencies": [
+        "../reader-engine:build"
+      ]
     },
     "build": {
       "command": "vite build",
@@ -22,11 +25,15 @@
         "src/**",
         "dev-server/**",
         "../core/src/**",
+        "../reader-engine/src/**",
         "index.html",
         "*.config.*"
       ],
       "output": [
         "dist/**"
+      ],
+      "dependencies": [
+        "../reader-engine:build"
       ]
     },
     "check": {
@@ -35,6 +42,7 @@
         "src/**",
         "dev-server/**",
         "../core/src/**",
+        "../reader-engine/src/**",
         "index.html",
         "*.config.*",
         "e2e/**",
@@ -42,7 +50,10 @@
         "../../tsconfig.base.json",
         "test-support/**"
       ],
-      "output": []
+      "output": [],
+      "dependencies": [
+        "../reader-engine:build"
+      ]
     },
     "test": {
       "command": "vitest run",
@@ -50,14 +61,21 @@
         "src/**",
         "dev-server/**",
         "../core/src/**",
+        "../reader-engine/src/**",
         "index.html",
         "*.config.*",
         "test-support/**"
       ],
-      "output": []
+      "output": [],
+      "dependencies": [
+        "../reader-engine:build"
+      ]
     },
     "test:e2e": {
-      "command": "playwright test"
+      "command": "playwright test",
+      "dependencies": [
+        "../reader-engine:build"
+      ]
     }
   },
   "devDependencies": {
@@ -78,6 +96,7 @@
   },
   "dependencies": {
     "@feed-reader/core": "workspace:*",
+    "@feed-reader/reader-engine": "workspace:*",
     "@mantine/core": "^9.9.2",
     "@mantine/hooks": "^9.9.2",
     "@mantine/notifications": "^9.9.2",
