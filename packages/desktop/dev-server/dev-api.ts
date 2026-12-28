@@ -1,0 +1,81 @@
+// The browser takes its client's types from this module, so nothing here may depend on Node.
+import type { SqlRow, SqlStatement } from "@feed-reader/core";
+import { Hono } from "hono";
+import { validator } from "hono/validator";
+import { z } from "zod";
+
+interface DatabaseService {
+  query(statement: SqlStatement): SqlRow[];
+  batch(statements: SqlStatement[]): SqlRow[][];
+}
+
+interface SnapshotService {
+  takeDaily(now: Date): void;
+  takeBeforeMigration(fromVersion: number, now: Date): void;
+}
+
+interface RelayService {
+  fetch(request: RelayRequest): Promise<Response>;
+}
+
+export interface DevServices {
+  library: DatabaseService;
+  cache: DatabaseService;
+  snapshots: SnapshotService;
+  relay: RelayService;
+}
+
+const sqlStatement = z.object({
+  sql: z.string(),
+  params: z.array(z.union([z.string(), z.number(), z.null()])).optional(),
+});
+const sqlBatch = z.object({ statements: z.array(sqlStatement) });
+const migrationStart = z.object({ fromVersion: z.number() });
+const relayRequest = z.object({
+  url: z.string(),
+  headers: z.record(z.string(), z.string()),
+  timeoutMs: z.number(),
+});
+
+export type RelayRequest = z.infer<typeof relayRequest>;
+
+function jsonBody<Body>(schema: z.ZodType<Body>) {
+  return validator("json", (body) => schema.parse(body));
+}
+
+function databaseRoutes(database: DatabaseService) {
+  return new Hono()
+    .post("/query", jsonBody(sqlStatement), (context) => {
+      const rows = database.query(context.req.valid("json"));
+      return context.json(rows);
+    })
+    .post("/batch", jsonBody(sqlBatch), (context) => {
+      const { statements } = context.req.valid("json");
+      return context.json(database.batch(statements));
+    });
+}
+
+export function createDevApi({ library, cache, snapshots, relay }: DevServices) {
+  const api = new Hono()
+    .basePath("/api")
+    .route("/library", databaseRoutes(library))
+    .route("/cache", databaseRoutes(cache))
+    .post("/snapshots/daily", (context) => {
+      snapshots.takeDaily(new Date());
+      return context.body(null, 204);
+    })
+    .post("/snapshots/before-migration", jsonBody(migrationStart), (context) => {
+      const { fromVersion } = context.req.valid("json");
+      snapshots.takeBeforeMigration(fromVersion, new Date());
+      return context.body(null, 204);
+    })
+    .post("/fetch", jsonBody(relayRequest), (context) => relay.fetch(context.req.valid("json")));
+
+  api.onError((error, context) => {
+    if (error instanceof z.ZodError) return context.json({ error: z.prettifyError(error) }, 400);
+    return context.json({ error: error.message }, 500);
+  });
+  return api;
+}
+
+export type DevApi = ReturnType<typeof createDevApi>;

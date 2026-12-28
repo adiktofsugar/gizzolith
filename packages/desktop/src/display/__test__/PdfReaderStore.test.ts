@@ -1,9 +1,9 @@
 import { centerOf, PdfFile, ReflowEngine } from "@feed-reader/reader-engine";
 import { beforeEach, expect, test, vi } from "vitest";
-import { createColoredWordsPdf } from "../../../../reader-engine/test-support/colored-words-pdf.ts";
+import { ColoredWordsPdf } from "../../../../reader-engine/test-support/ColoredWordsPdf.ts";
 import { PdfReaderStore } from "../PdfReaderStore.ts";
 
-const { pdf, words } = createColoredWordsPdf([54, 318], 240, 4);
+const { pdf, words } = new ColoredWordsPdf([54, 318], 240, 4);
 const SCREEN = { width: 800, dpi: 160 };
 const engine = await ReflowEngine.load();
 
@@ -69,7 +69,7 @@ test("shows the other pages when one can't be drawn", async () => {
 });
 
 test("tells a page lost to damage from one that's drawn", async () => {
-  const { pdf: wholePdf } = createColoredWordsPdf([54], 240, 3);
+  const { pdf: wholePdf } = new ColoredWordsPdf([54], 240, 3);
   const cutShort = wholePdf.subarray(0, wholePdf.length / 2);
   const damaged = new PdfReaderStore(engine, new PdfFile(cutShort));
   damaged.setScreen(SCREEN);

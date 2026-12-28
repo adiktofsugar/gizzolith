@@ -1,10 +1,10 @@
-import { DEFAULT_FETCH_TIMEOUT_MS, EXTERNAL_OPENER, type PostDetails } from "@feed-reader/core";
+import { DEFAULT_FETCH_TIMEOUT_MS, type PostDetails } from "@feed-reader/core";
 import { Alert, Anchor, Button, Container, Group, NumberInput, Stack, Text, Title } from "@mantine/core";
 import { observer } from "mobx-react-lite";
 import { type FormEvent, lazy, Suspense, useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
-import { useService } from "../ui/service-context.ts";
-import { useReportedAction } from "../ui/use-reported-action.ts";
+import { NewTabOpener } from "../platform/NewTabOpener.ts";
+import { useReportedAction, useService } from "../ui/hooks.ts";
 import { type DisplayStore, DisplayStoreFactory } from "./DisplayStore.ts";
 import { NativeArticle } from "./NativeArticle.tsx";
 
@@ -17,7 +17,7 @@ const PdfArticle = lazy(async () => {
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
 
 function PostHeading({ post }: { post: PostDetails }) {
-  const external = useService(EXTERNAL_OPENER);
+  const external = useService(NewTabOpener);
   const { url } = post;
   return (
     <div>

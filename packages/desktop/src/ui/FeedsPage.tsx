@@ -4,8 +4,7 @@ import { observer } from "mobx-react-lite";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import classes from "./PostTable.module.css";
-import { useService } from "./service-context.ts";
-import { useReportedAction } from "./use-reported-action.ts";
+import { useReportedAction, useService } from "./hooks.ts";
 
 function downloadText(name: string, text: string): void {
   const objectUrl = URL.createObjectURL(new Blob([text], { type: "text/x-opml" }));

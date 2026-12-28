@@ -5,7 +5,7 @@ import { useElementSize, useMergedRef } from "@mantine/hooks";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { observer } from "mobx-react-lite";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useService } from "../ui/service-context.ts";
+import { useService } from "../ui/hooks.ts";
 import { PageCanvas } from "./PageCanvas.tsx";
 import classes from "./PdfArticle.module.css";
 import { type PdfPlace, type PdfReaderStore, PdfReaderStoreFactory } from "./PdfReaderStore.ts";

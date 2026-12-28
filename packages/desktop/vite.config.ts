@@ -1,9 +1,9 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
-import { devBackendPlugin } from "./dev-server/dev-backend-plugin.ts";
+import { DevBackendPlugin } from "./dev-server/DevBackendPlugin.ts";
 
 export default defineConfig({
-  plugins: [react(), devBackendPlugin()],
+  plugins: [react(), new DevBackendPlugin()],
   cacheDir: process.env.FEED_READER_VITE_CACHE_DIR,
   // Pre-bundling moves MuPDF's script away from the .wasm file it loads by relative path.
   optimizeDeps: { exclude: ["mupdf"] },

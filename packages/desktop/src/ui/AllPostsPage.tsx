@@ -4,7 +4,7 @@ import { useDebouncedValue } from "@mantine/hooks";
 import { observer } from "mobx-react-lite";
 import { useSearchParams } from "react-router";
 import { PostTable } from "./PostTable.tsx";
-import { useService } from "./service-context.ts";
+import { useService } from "./hooks.ts";
 
 const TYPING_PAUSE_MS = 150;
 

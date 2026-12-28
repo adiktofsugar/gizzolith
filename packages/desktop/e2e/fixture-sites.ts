@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { createColoredWordsPdf } from "../../reader-engine/test-support/colored-words-pdf.ts";
+import { ColoredWordsPdf } from "../../reader-engine/test-support/ColoredWordsPdf.ts";
 
 export const FIXTURE_PORT = 5198;
 export const FIXTURE_ORIGIN = `http://localhost:${FIXTURE_PORT}`;
@@ -13,7 +13,7 @@ function rss(title: string, posts: [title: string, date: string][]): string {
 }
 
 export const LIBRARY_PDF_PAGES = 6;
-export const LIBRARY_PDF = createColoredWordsPdf([54, 318], 240, LIBRARY_PDF_PAGES);
+export const LIBRARY_PDF = new ColoredWordsPdf([54, 318], 240, LIBRARY_PDF_PAGES);
 
 const LONG_PARAGRAPH = "Leaves gather in the corner of the yard, and nobody has moved them since the storm. ".repeat(20);
 const ESSAY = `<p>It begins<sup><a href="#fn:1">1</a></sup> with <a href="/posts/elsewhere">a link</a>.</p>

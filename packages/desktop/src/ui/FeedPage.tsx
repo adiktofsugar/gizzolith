@@ -6,8 +6,7 @@ import { observer } from "mobx-react-lite";
 import { type FormEvent, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { PostTable } from "./PostTable.tsx";
-import { useService } from "./service-context.ts";
-import { useReportedAction } from "./use-reported-action.ts";
+import { useReportedAction, useService } from "./hooks.ts";
 
 function FeedName({ feed }: { feed: Feed }) {
   const store = useService(FeedStore);

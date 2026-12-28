@@ -2,7 +2,7 @@ import { describeError, FeedStore } from "@feed-reader/core";
 import { Button, Divider, FileButton, Group, Modal, Stack, TextInput } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { type FormEvent, useState } from "react";
-import { useService } from "./service-context.ts";
+import { useService } from "./hooks.ts";
 
 interface AddFeedDialogProps {
   opened: boolean;

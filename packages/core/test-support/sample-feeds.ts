@@ -1,4 +1,4 @@
-import type { ParsedFeed, ParsedPost } from "../src/feed-document.ts";
+import type { ParsedFeed, ParsedPost } from "../src/FeedParser.ts";
 
 export function samplePost(title: string, details: Partial<ParsedPost> = {}): ParsedPost {
   const url = `https://posts.example/${encodeURIComponent(title)}`;

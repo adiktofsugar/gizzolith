@@ -10,7 +10,7 @@ import "@mantine/notifications/styles.css";
 import { DisplayPage } from "./display/DisplayPage.tsx";
 import { browserProviders } from "./platform/browser-providers.ts";
 import { AppLayout } from "./ui/AppLayout.tsx";
-import { ServiceContext } from "./ui/service-context.ts";
+import { ServiceContext } from "./ui/hooks.ts";
 import { StartupError } from "./ui/StartupError.tsx";
 
 const container = new Container();

@@ -1,9 +1,7 @@
-import { InjectionToken } from "@needle-di/core";
-
 /** Each entry upgrades the schema by one version. Never edit an entry that has shipped; append a new one. */
 export type Migrations = string[][];
 
-export const libraryMigrations: Migrations = [
+export const LIBRARY_MIGRATIONS: Migrations = [
   [
     `CREATE TABLE feed (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -46,7 +44,7 @@ export const libraryMigrations: Migrations = [
   ],
 ];
 
-export const cacheMigrations: Migrations = [
+export const CACHE_MIGRATIONS: Migrations = [
   [
     // Keyed by feed URL rather than library ids, which can point elsewhere after restoring a snapshot.
     `CREATE TABLE post_body (
@@ -59,10 +57,3 @@ export const cacheMigrations: Migrations = [
     `CREATE INDEX post_body_by_age ON post_body (stored_at)`,
   ],
 ];
-
-export const LIBRARY_MIGRATIONS = new InjectionToken<Migrations>("LibraryMigrations", {
-  factory: () => libraryMigrations,
-});
-export const CACHE_MIGRATIONS = new InjectionToken<Migrations>("CacheMigrations", {
-  factory: () => cacheMigrations,
-});

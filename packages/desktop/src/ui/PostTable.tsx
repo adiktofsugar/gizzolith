@@ -1,11 +1,10 @@
-import { FeedStore, type Post, type PostFilter, PostListFactory } from "@feed-reader/core";
+import { FeedStore, type Post, type PostFilter, PostListStoreFactory } from "@feed-reader/core";
 import { Anchor, Button, Center, Group, Stack, Text } from "@mantine/core";
 import { observer } from "mobx-react-lite";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 import classes from "./PostTable.module.css";
-import { useService } from "./service-context.ts";
-import { useReportedAction } from "./use-reported-action.ts";
+import { useReportedAction, useService } from "./hooks.ts";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
@@ -47,21 +46,21 @@ interface PostTableProps {
 }
 
 export const PostTable = observer(function PostTable({ filter, showFeed = true, emptyMessage }: PostTableProps) {
-  const store = useService(FeedStore);
-  const lists = useService(PostListFactory);
-  const [list] = useState(() => lists.create());
-  const { run: show } = useReportedAction((next: PostFilter) => list.show(next));
-  const showMore = useReportedAction(() => list.showMore());
+  const feeds = useService(FeedStore);
+  const stores = useService(PostListStoreFactory);
+  const [store] = useState(() => stores.create());
+  const { run: show } = useReportedAction((next: PostFilter) => store.show(next));
+  const showMore = useReportedAction(() => store.showMore());
 
   const { text, feedId } = filter;
-  const revision = store.revision;
+  const revision = feeds.revision;
   useEffect(() => {
     show({ text, feedId });
     // `show` is a new function each render; only these values decide what to load.
   }, [text, feedId, revision]);
 
-  if (!list.isLoaded) return null;
-  if (list.posts.length === 0) {
+  if (!store.isLoaded) return null;
+  if (store.posts.length === 0) {
     return (
       <Text c="dimmed" ta="center" py="xl">
         {emptyMessage}
@@ -71,11 +70,11 @@ export const PostTable = observer(function PostTable({ filter, showFeed = true, 
   return (
     <Stack>
       <ul className={classes.list}>
-        {list.posts.map((post) => (
+        {store.posts.map((post) => (
           <PostRow key={post.id} post={post} showFeed={showFeed} />
         ))}
       </ul>
-      {list.hasMore && (
+      {store.hasMore && (
         <Center>
           <Button variant="default" loading={showMore.isRunning} onClick={showMore.run}>
             Show more

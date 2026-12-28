@@ -1,4 +1,4 @@
-import type { HttpResponse, Library, PostBodyCache } from "@feed-reader/core";
+import { HttpResponse, type Library, type PostBodyCache } from "@feed-reader/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ArticleCleaner } from "../ArticleCleaner.ts";
 import { ArticleFetcher } from "../ArticleFetcher.ts";
@@ -21,7 +21,7 @@ const ARTICLE_PAGE = `<html><head><title>One</title></head><body><nav>Menu</nav>
   </body></html>`;
 
 function respond(body: string, status = 200): HttpResponse {
-  return { status, headers: {}, body: new TextEncoder().encode(body), finalUrl: POST.url };
+  return new HttpResponse({ status, headers: {}, finalUrl: POST.url }, new TextEncoder().encode(body));
 }
 
 describe("DisplayStore", () => {

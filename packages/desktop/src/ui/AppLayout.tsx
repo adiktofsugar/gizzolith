@@ -8,8 +8,7 @@ import { AddFeedDialog } from "./AddFeedDialog.tsx";
 import { AllPostsPage } from "./AllPostsPage.tsx";
 import { FeedPage } from "./FeedPage.tsx";
 import { FeedsPage } from "./FeedsPage.tsx";
-import { useService } from "./service-context.ts";
-import { useReportedAction } from "./use-reported-action.ts";
+import { useReportedAction, useService } from "./hooks.ts";
 
 const RefreshButton = observer(function RefreshButton() {
   const store = useService(FeedStore);
