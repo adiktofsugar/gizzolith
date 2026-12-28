@@ -1,0 +1,79 @@
+@font-face {
+  font-family: "Noto Serif";
+  src: url("@feed-reader/reader-engine/fonts/NotoSerif-Regular.ttf");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Serif";
+  src: url("@feed-reader/reader-engine/fonts/NotoSerif-Bold.ttf");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Serif";
+  src: url("@feed-reader/reader-engine/fonts/NotoSerif-Italic.ttf");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Serif";
+  src: url("@feed-reader/reader-engine/fonts/NotoSerif-BoldItalic.ttf");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+.article {
+  width: 100%;
+  max-width: 42rem;
+  margin-inline: auto;
+  font-family: "Noto Serif", Georgia, serif;
+  font-size: 1.125rem;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+
+  & img,
+  & video,
+  & svg {
+    max-width: 100%;
+    height: auto;
+  }
+
+  & figure {
+    margin-inline: 0;
+  }
+
+  & figcaption {
+    font-size: 0.875rem;
+    color: var(--mantine-color-dimmed);
+  }
+
+  & pre {
+    overflow-x: auto;
+  }
+
+  & code,
+  & pre {
+    font-size: 0.9375rem;
+  }
+
+  & table {
+    display: block;
+    overflow-x: auto;
+  }
+
+  & sup {
+    line-height: 0;
+  }
+
+  & :target {
+    background: var(--mantine-color-yellow-light);
+  }
+}

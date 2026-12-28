@@ -26,6 +26,12 @@ export interface Post {
   date: number;
 }
 
+/** A post along with what identifies its body in the cache. */
+export interface PostDetails extends Post {
+  guid: string;
+  feedUrl: string;
+}
+
 export interface PostFilter {
   text?: string;
   feedId?: number;
@@ -40,6 +46,10 @@ const FEED_COLUMNS = `
   id, url, site_url AS siteUrl, COALESCE(custom_title, title) AS title, etag,
   last_modified AS lastModified, last_fetched_at AS lastFetchedAt, last_error AS lastError,
   removed_at AS removedAt`;
+
+const POST_COLUMNS = `
+  post.id, post.feed_id AS feedId, COALESCE(feed.custom_title, feed.title) AS feedTitle,
+  post.url, post.title, post.author, post.sort_at AS date`;
 
 function toLikePattern(word: string): string {
   const escaped = word.replace(/[\\%_]/g, "\\$&");
@@ -122,14 +132,24 @@ export class Library {
     }
 
     return this.database.query<Post>(
-      `SELECT post.id, post.feed_id AS feedId, COALESCE(feed.custom_title, feed.title) AS feedTitle,
-          post.url, post.title, post.author, post.sort_at AS date
+      `SELECT ${POST_COLUMNS}
         FROM post JOIN feed ON feed.id = post.feed_id
         WHERE ${conditions.join(" AND ")}
         ORDER BY post.sort_at DESC, post.id DESC
         LIMIT ?`,
       [...params, limit],
     );
+  }
+
+  /** Includes posts of removed feeds, so a saved link keeps working. */
+  async findPost(feedId: number, postId: number): Promise<PostDetails | null> {
+    const rows = await this.database.query<PostDetails>(
+      `SELECT ${POST_COLUMNS}, post.guid, feed.url AS feedUrl
+        FROM post JOIN feed ON feed.id = post.feed_id
+        WHERE post.id = ? AND post.feed_id = ?`,
+      [postId, feedId],
+    );
+    return rows[0] ?? null;
   }
 
   async recordOpened(postId: number): Promise<void> {

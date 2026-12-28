@@ -18,4 +18,6 @@ it("drops the oldest bodies when over its limit", async () => {
 
   const kept = await database.query("SELECT guid FROM post_body ORDER BY stored_at");
   expect(kept).toEqual([{ guid: "second" }, { guid: "third" }]);
+  expect(await cache.find("https://a.example/feed", "third")).toBe("12345");
+  expect(await cache.find("https://a.example/feed", "first")).toBeNull();
 });

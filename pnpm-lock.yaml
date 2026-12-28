@@ -93,15 +93,24 @@ importers:
       '@mantine/notifications':
         specifier: ^9.9.2
         version: 9.9.2(@mantine/core@9.9.2(@mantine/hooks@9.9.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@mantine/hooks@9.9.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@mozilla/readability':
+        specifier: ^0.6.0
+        version: 0.6.0
       '@needle-di/core':
         specifier: ^1.2.1
         version: 1.2.1
       '@tabler/icons-react':
         specifier: ^3.62.0
         version: 3.62.0(react@19.3.1)
+      dompurify:
+        specifier: ^3.5.2
+        version: 3.5.2
       env-paths:
         specifier: ^4.0.0
         version: 4.0.0
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
       mobx:
         specifier: ^7.1.9
         version: 7.1.9
@@ -166,6 +175,10 @@ importers:
       mupdf:
         specifier: ^1.28.6
         version: 1.28.6
+    devDependencies:
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
 
 packages:
 
@@ -246,6 +259,10 @@ packages:
     resolution: {integrity: sha512-yhFdvL6deH/gMYWsFmIc4gMFLi62Y+9EjjxelWro0jKRRbu3jdadddozK7YEhN+87kZLQVrdz5Tzc/NkOqeQsg==}
     peerDependencies:
       react: ^19.2.0
+
+  '@mozilla/readability@0.6.0':
+    resolution: {integrity: sha512-juG5VWh4qAivzTAeMzvY9xs9HY5rAcr2E4I7tiSSCokRFi7XIZCAu92ZkSTsIj1OPceCifL3cpfteP3pDT9/QQ==}
+    engines: {node: '>=14.0.0'}
 
   '@needle-di/core@1.2.1':
     resolution: {integrity: sha512-mT3XvoesSwAEXsn8O7XEjY0GMrYYZkCWn2mQ4Umc1utRlz9+rEXIbjAS7ieSDyGJlbHYrzfneN51z07HqUhuuQ==}
@@ -435,6 +452,9 @@ packages:
 
   '@types/react@19.3.4':
     resolution: {integrity: sha512-T+yZThgNTZ3fbdj82vUZZMO8JtHd6YiHXHhd65LkIyi8wrWmc3rMXgQsFM0M7AqNqkr+A0Yvvg9+Do6MlK5GbA==}
+
+  '@types/trusted-types@2.0.7':
+    resolution: {integrity: sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw==}
 
   '@types/whatwg-mimetype@5.0.0':
     resolution: {integrity: sha512-YYiBDCoqBgDIF2ByYn4qDb4RaXZ46cOQ6j2We1Ni3bikFNI7YFeL8jxSiYowWsriZrb1mw09CLZ+b+ZkIhsLVw==}
@@ -692,6 +712,9 @@ packages:
     resolution: {integrity: sha512-gYzvtM72ZtxQO0T048kd6HWSbbGCNOUwcnfQ01cqIJ4X2IYKFFHZ5mKvrQETcFXxsRObZulDaKmy//R7TPtsBg==}
     engines: {node: '>=20.19.0'}
 
+  dompurify@3.5.2:
+    resolution: {integrity: sha512-RvrJuC66vrhoj+qX7KJCM8b4831WYkav0NakRZhnAT283CIBYTfl87wAkqO6r9OPKJDoaNcMexNQRIDW94azOg==}
+
   domutils@4.1.2:
     resolution: {integrity: sha512-oSgrKh9KaGyxAsJSThQksmgAExC1H+pns6jiR63KYshmOIO96L5mt77RwcjsVT9SyRH/AyjLOVqORK49HQ+XAg==}
     engines: {node: '>=20.19.0'}
@@ -758,6 +781,9 @@ packages:
   feedsmith@3.1.0:
     resolution: {integrity: sha512-mE1VYFzNF1GOk89uUAqYBw7khYTO1rPsAusIM4uux4Ksz3RH3IuiDKg1jG/C+GQVsW7uqbXK761KQb1q381Iiw==}
     engines: {node: '>=14'}
+
+  fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
 
   fill-range@7.1.1:
     resolution: {integrity: sha512-YsGpe3WHLK8ZYi4tWDg2Jy3ebRz2rXowDxnld4bkQB00cc/1Zw9AWnC0i9ztDJitivtQvaI9KaLyKrc+hBW0yg==}
@@ -1468,6 +1494,8 @@ snapshots:
     dependencies:
       react: 19.3.1
 
+  '@mozilla/readability@0.6.0': {}
+
   '@needle-di/core@1.2.1': {}
 
   '@nodable/entities@3.1.0': {}
@@ -1598,6 +1626,9 @@ snapshots:
   '@types/react@19.3.4':
     dependencies:
       csstype: 3.2.4
+
+  '@types/trusted-types@2.0.7':
+    optional: true
 
   '@types/whatwg-mimetype@5.0.0': {}
 
@@ -1760,6 +1791,10 @@ snapshots:
     dependencies:
       domelementtype: 3.0.0
 
+  dompurify@3.5.2:
+    optionalDependencies:
+      '@types/trusted-types': 2.0.7
+
   domutils@4.1.2:
     dependencies:
       dom-serializer: 3.2.0
@@ -1832,6 +1867,8 @@ snapshots:
     dependencies:
       entities: 7.0.1
       fast-xml-parser: 5.12.2
+
+  fflate@0.8.4: {}
 
   fill-range@7.1.1:
     dependencies:

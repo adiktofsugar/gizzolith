@@ -1,8 +1,8 @@
-import { FeedStore, type Post, type PostFilter, PostListFactory, PostOpener } from "@feed-reader/core";
+import { FeedStore, type Post, type PostFilter, PostListFactory } from "@feed-reader/core";
 import { Anchor, Button, Center, Group, Stack, Text } from "@mantine/core";
 import { observer } from "mobx-react-lite";
-import { type MouseEvent, useEffect, useState } from "react";
-import { Link } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router";
 import classes from "./PostTable.module.css";
 import { useService } from "./service-context.ts";
 import { useReportedAction } from "./use-reported-action.ts";
@@ -10,23 +10,17 @@ import { useReportedAction } from "./use-reported-action.ts";
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
 function PostRow({ post, showFeed }: { post: Post; showFeed: boolean }) {
-  const opener = useService(PostOpener);
-  const open = useReportedAction(() => opener.open(post));
-
-  function handleClick(event: MouseEvent): void {
-    event.preventDefault();
-    open.run();
-  }
-
+  const { pathname, search } = useLocation();
   return (
     <li className={classes.row}>
-      {post.url ? (
-        <Anchor href={post.url} onClick={handleClick} className={classes.title}>
-          {post.title}
-        </Anchor>
-      ) : (
-        <Text className={classes.title}>{post.title}</Text>
-      )}
+      <Anchor
+        component={Link}
+        to={`/display/${post.feedId}/${post.id}`}
+        state={{ listAddress: `${pathname}${search}` }}
+        className={classes.title}
+      >
+        {post.title}
+      </Anchor>
       <Group gap="xs" className={classes.details}>
         {showFeed && (
           <Anchor component={Link} to={`/feeds/${post.feedId}`} size="sm" c="dimmed">

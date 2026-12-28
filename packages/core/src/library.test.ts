@@ -82,6 +82,13 @@ describe("Library", () => {
     expect(readded).toMatchObject({ id: alpha.id, removedAt: null });
   });
 
+  it("finds a post only under its own feed, even once that feed is removed", async () => {
+    const [post] = await library.listPosts({ feedId: alpha.id }, 1);
+    await library.removeFeed(alpha.id);
+    expect(await library.findPost(alpha.id, post!.id)).toEqual({ ...post, guid: "Fresh news", feedUrl: alpha.url });
+    expect(await library.findPost(beta.id, post!.id)).toBeNull();
+  });
+
   it("refuses to delete history", async () => {
     const [post] = await library.listPosts({}, 1);
     await library.recordOpened(post!.id);

@@ -1,4 +1,3 @@
-import { HTTP_FETCHER } from "@feed-reader/core";
 import {
   type Box,
   centerOf,
@@ -15,8 +14,8 @@ import {
   sourceZoom,
   squaredDistanceToBox,
 } from "@feed-reader/reader-engine";
-import { inject, injectable } from "@needle-di/core";
-import { action, observable, observableRef, runInAction } from "mobx";
+import { injectable } from "@needle-di/core";
+import { action, observable, observableRef } from "mobx";
 
 /** Percentages of the page to keep. */
 interface Crop {
@@ -24,20 +23,17 @@ interface Crop {
   vertical: [number, number];
 }
 
-interface TrialResult {
-  original: PageImage;
+interface PdfPage {
+  /** Only drawn while comparing. */
+  original: PageImage | null;
   reflowed: ReflowedPage;
   words: PageWord[];
-  renderMilliseconds: number;
-  reflowMilliseconds: number;
 }
 
 interface TappedPlace extends Piece {
   /** Empty when the PDF has no text there, as in a scan without a text layer. */
   text: string;
 }
-
-const HTTP_OK = 200;
 
 function cropBox(page: Box, crop: Crop): Box {
   const [left, right] = crop.horizontal;
@@ -61,37 +57,39 @@ function wordAt(words: PageWord[], point: Point): PageWord | undefined {
   return nearestFirst[0];
 }
 
-@injectable()
-export class ReaderTrial {
+export class PdfReaderStore {
   @observable accessor pageCount = 0;
   @observable accessor pageIndex = 0;
   @observableRef accessor settings: ReflowSettings = DEFAULT_REFLOW_SETTINGS;
   @observableRef accessor crop: Crop = { horizontal: [0, 100], vertical: [0, 100] };
-  @observableRef accessor result: TrialResult | null = null;
+  @observable accessor isComparing = false;
+  @observableRef accessor result: PdfPage | null = null;
   @observableRef accessor tapped: TappedPlace | null = null;
 
   #file: PdfFile | null = null;
-  #engine: ReflowEngine | null = null;
   #screen: Screen | null = null;
 
-  constructor(private readonly http = inject(HTTP_FETCHER)) {}
+  constructor(private readonly engine: ReflowEngine) {}
 
-  async openAddress(address: string): Promise<void> {
-    const response = await this.http.get(address);
-    if (response.status !== HTTP_OK) throw new Error(`The site answered with HTTP ${response.status}`);
-    await this.open(response.body);
+  @action
+  open(contents: Uint8Array): void {
+    const file = new PdfFile(contents);
+    this.close();
+    this.#file = file;
+    this.pageCount = file.pageCount;
+    this.pageIndex = 0;
+    this.#update();
   }
 
-  async open(contents: Uint8Array): Promise<void> {
-    this.#engine ??= await ReflowEngine.load();
-    const file = new PdfFile(contents);
+  close(): void {
     this.#file?.close();
-    this.#file = file;
-    runInAction(() => {
-      this.pageCount = file.pageCount;
-      this.pageIndex = 0;
-      this.#update();
-    });
+    this.#file = null;
+  }
+
+  @action
+  setComparing(isComparing: boolean): void {
+    this.isComparing = isComparing;
+    this.#update();
   }
 
   @action
@@ -135,25 +133,28 @@ export class ReaderTrial {
 
   #update(): void {
     const file = this.#file;
-    const engine = this.#engine;
     const screen = this.#screen;
-    if (!file || !engine || !screen) return;
+    if (!file || !screen) return;
 
     const page = file.pageBox(this.pageIndex);
     const area = cropBox(page, this.crop);
-    const renderStart = performance.now();
     const source = file.renderPage(this.pageIndex, area, sourceZoom(area, this.settings, screen));
-    const reflowStart = performance.now();
-    const reflowed = engine.reflow(source, this.settings, screen);
-    const reflowEnd = performance.now();
 
     this.tapped = null;
     this.result = {
-      original: file.renderPage(this.pageIndex, page, screen.width / page.width),
-      reflowed,
+      original: this.isComparing ? file.renderPage(this.pageIndex, page, screen.width / page.width) : null,
+      reflowed: this.engine.reflow(source, this.settings, screen),
       words: file.pageWords(this.pageIndex),
-      renderMilliseconds: reflowStart - renderStart,
-      reflowMilliseconds: reflowEnd - reflowStart,
     };
+  }
+}
+
+@injectable()
+export class PdfReaderStoreFactory {
+  #engine: Promise<ReflowEngine> | null = null;
+
+  async create(): Promise<PdfReaderStore> {
+    this.#engine ??= ReflowEngine.load();
+    return new PdfReaderStore(await this.#engine);
   }
 }

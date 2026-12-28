@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { createColoredWordsPdf } from "../../reader-engine/test-support/colored-words-pdf.ts";
 
 export const FIXTURE_PORT = 5198;
 export const FIXTURE_ORIGIN = `http://localhost:${FIXTURE_PORT}`;
@@ -11,9 +12,34 @@ function rss(title: string, posts: [title: string, date: string][]): string {
   return `<rss version="2.0"><channel><title>${title}</title><link>/</link>${items.join("")}</channel></rss>`;
 }
 
+export const LIBRARY_PDF = createColoredWordsPdf([54, 318], 240);
+
+const LONG_PARAGRAPH = "Leaves gather in the corner of the yard, and nobody has moved them since the storm. ".repeat(20);
+const ESSAY = `<p>It begins<sup><a href="#fn:1">1</a></sup> with <a href="/posts/elsewhere">a link</a>.</p>
+  <img src="/leaf.svg" alt="A leaf"><script>document.title = "Hijacked"</script>
+  ${`<p>${LONG_PARAGRAPH}</p>`.repeat(12)}<p id="fn:1">The footnote.</p>`;
+const LEAF = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="green"/></svg>`;
+
+function essaysFeed(): string {
+  const item = (title: string, link: string, html: string) =>
+    `<item><title>${title}</title><link>${link}</link><description><![CDATA[${html}]]></description></item>`;
+  const items = [
+    item("Full essay", "/posts/full", ESSAY),
+    item("Teaser", "/essays/teaser", `<p><a href="/essays/teaser">Read more</a></p>`),
+    item("Paper", "/paper.pdf", "<p>A paper</p>"),
+  ];
+  return `<rss version="2.0"><channel><title>Essays</title><link>/</link>${items.join("")}</channel></rss>`;
+}
+
 let gardenRequests = 0;
 
-const pages: Record<string, () => string> = {
+const pages: Record<string, () => string | Uint8Array> = {
+  "/essays/feed": essaysFeed,
+  "/essays/teaser": () =>
+    `<html><head><title>Teaser</title></head><body><nav>Site menu</nav><article><h1>Teaser</h1>
+      ${`<p>The rest of the story. ${LONG_PARAGRAPH}</p>`.repeat(5)}</article></body></html>`,
+  "/leaf.svg": () => LEAF,
+  "/paper.pdf": () => LIBRARY_PDF.pdf,
   "/garden": () => `<html><head><link rel="alternate" type="application/rss+xml" href="/garden/feed"></head></html>`,
   "/garden/feed": () => {
     gardenRequests += 1;
@@ -36,6 +62,7 @@ const server = createServer((request, response) => {
   }
   const page = pages[path];
   if (page) {
+    if (path.endsWith(".svg")) response.setHeader("content-type", "image/svg+xml");
     response.end(page());
   } else if (path.startsWith("/posts/")) {
     response.setHeader("content-type", "text/html");

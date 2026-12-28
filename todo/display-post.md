@@ -1,20 +1,29 @@
-# Display a Post (next)
+# Display a Post
 
-Turn the reader trial into the page that renders a feed post, and have the home page link to it. Whatever the top level list page becomes, it will link here, so this shouldn't depend on how that page is designed.
+`/display/<feedId>/<postId>` shows a post. HTML posts have two views to compare, and PDFs go through the reflow engine.
 
-- Route: `display/<feed>`, which renders an entry from that feed. It also needs something to say which entry, e.g. `display/<feedId>/<postId>`.
-- Clicking a post on the home page or a feed's page opens it here instead of in a new tab. Keep a link to the original page, and keep recording that the post was opened.
-- PDF posts go through the reflow engine, as in the reader trial.
-- Most posts are HTML, which the reflow engine can't take directly because it works on pictures of pages. Decide between letting the browser lay them out and rendering them to pages first.
-- Some feeds only include a summary, so the full article has to be fetched from the post's page.
-- The reader trial page and its link go away once this works. Its file picker and side-by-side view may still be useful for debugging reflow.
+## Next: choose a view for HTML posts
+
+- **Native**: the browser lays out the cleaned HTML, and the page scrolls.
+- **KOReader**: CREngine, KOReader's engine for HTML and EPUB, draws pages.
+
+Read real posts in both, on the tablet, then remove the one that loses. If native wins, CREngine is still the way to show EPUBs.
+
+Known gaps in the KOReader view:
+
+- The page is a picture, so there's no selecting text, finding in page or screen reader support.
+- Nothing shows until every image has downloaded.
+- Text in an SVG that brings its own font is drawn in another font, and can be cut off.
+- It's always black on white, even in dark mode.
 
 ## After that
 
-Get this working on real feeds first, then decide which of these matter:
+Decide which of these matter:
 
+- Articles fetched from a post's page aren't saved, so they're downloaded again each time.
+- xkcd's hover text can't be read on a tablet.
 - The first load is slow. The dev server sends the whole icon library for three icons, and nothing is compressed.
 - On the tablet, the page can scroll past its end, which throws off tap positions. Not reproduced in an emulated tablet.
-- The engine guesses words from the gaps between letters, which splits URLs and some words. Try giving it the word positions from the PDF's own text.
-- Figures get cut up and rearranged, especially with large text.
-- Footnotes aren't clickable.
+- In PDFs, the engine guesses words from the gaps between letters, which splits URLs and some words. Try giving it the word positions from the PDF's own text.
+- Figures in PDFs get cut up and rearranged, especially with large text.
+- Footnotes in PDFs aren't clickable.

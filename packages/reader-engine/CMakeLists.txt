@@ -9,6 +9,8 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 include(FetchContent)
+# Gives extracted files the current time, so changing a version rebuilds what uses it.
+cmake_policy(SET CMP0135 NEW)
 
 # Both versions match what KOReader builds against, since its reflow code depends on Leptonica's behavior.
 FetchContent_Declare(leptonica
@@ -93,3 +95,5 @@ set_target_properties(reflow PROPERTIES
     SUFFIX .mjs
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/dist
 )
+
+include(cmake/crengine.cmake)

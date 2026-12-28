@@ -39,9 +39,6 @@ export function AppLayout() {
           <Anchor component={Link} to="/feeds" fw={600}>
             Feeds
           </Anchor>
-          <Anchor component={Link} to="/reader-trial" fw={600}>
-            Reader trial
-          </Anchor>
         </Group>
         <Group gap="xs">
           <RefreshButton />

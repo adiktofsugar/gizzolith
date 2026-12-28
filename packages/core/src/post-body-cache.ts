@@ -29,6 +29,14 @@ export class PostBodyCache {
     await this.database.writeBatch(statements);
   }
 
+  async find(feedUrl: string, guid: string): Promise<string | null> {
+    const rows = await this.database.query<{ html: string }>(
+      "SELECT html FROM post_body WHERE feed_url = ? AND guid = ?",
+      [feedUrl, guid],
+    );
+    return rows[0]?.html ?? null;
+  }
+
   /** Drops the oldest bodies until the rest fit within the limit. */
   async evictOldest(): Promise<void> {
     await this.database.writeBatch([

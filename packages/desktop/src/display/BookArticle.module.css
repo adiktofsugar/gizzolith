@@ -1,0 +1,10 @@
+.reader {
+  width: 100%;
+  max-width: 42rem;
+  margin-inline: auto;
+}
+
+.page {
+  height: calc(100dvh - 5rem);
+  min-height: 20rem;
+}

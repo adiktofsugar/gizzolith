@@ -20,7 +20,8 @@ function appServer(port: number) {
 
 export default defineConfig({
   testDir: "e2e",
-  // The fixture feeds change between requests, so runs must not overlap.
+  // The fixture feeds change between requests, so runs must not overlap. Files run in alphabetical order, and
+  // feeds.spec.ts has to be first because it starts from an empty library.
   workers: 1,
   reporter: [["list"], ["html", { open: "never" }]],
   use: { trace: "retain-on-failure" },

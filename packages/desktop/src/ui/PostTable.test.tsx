@@ -1,7 +1,6 @@
-import { FeedStore, type Library, type Post, PostList, PostListFactory, PostOpener } from "@feed-reader/core";
+import { FeedStore, type Library, type Post, PostList, PostListFactory } from "@feed-reader/core";
 import type { Token } from "@needle-di/core";
 import { render, screen } from "@testing-library/react";
-import { userEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MockServiceProvider } from "../../test-support/mock-service-provider.tsx";
 import { PostTable } from "./PostTable.tsx";
@@ -19,18 +18,15 @@ const POST: Post = {
 describe("PostTable", () => {
   const listPosts = vi.fn();
   const library = { listPosts } as unknown as Library;
-  const open = vi.fn();
 
   beforeEach(() => {
     listPosts.mockReset();
-    open.mockReset().mockResolvedValue(undefined);
   });
 
   function renderTable(showFeed = true): void {
     const services = new Map<Token<unknown>, unknown>([
       [FeedStore, { revision: 0 }],
       [PostListFactory, { create: () => new PostList(library) }],
-      [PostOpener, { open }],
     ]);
     render(
       <MockServiceProvider services={services}>
@@ -46,11 +42,10 @@ describe("PostTable", () => {
     expect(listPosts).toHaveBeenCalledWith({ text: undefined, feedId: 7 }, 101);
   });
 
-  it("opens a post through the opener rather than leaving the app", async () => {
-    listPosts.mockResolvedValue([POST]);
+  it("links a post to its display page, even without an address of its own", async () => {
+    listPosts.mockResolvedValue([{ ...POST, url: null }]);
     renderTable(false);
-    await userEvent.click(await screen.findByRole("link", { name: "Hello" }));
-    expect(open).toHaveBeenCalledExactlyOnceWith(POST);
+    expect(await screen.findByRole("link", { name: "Hello" })).toHaveProperty("pathname", "/display/7/1");
   });
 
   it("says so when there are no posts", async () => {
