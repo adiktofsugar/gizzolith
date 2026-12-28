@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.wireit/
+data/
+test-results/
+playwright-report/
+*.tsbuildinfo

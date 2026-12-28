@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.base.json",
+  // Without DOM or Node types, using either API in core is a compile error.
+  "compilerOptions": { "lib": ["ESNext"], "types": [] },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}

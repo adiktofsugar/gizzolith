@@ -1,0 +1,88 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { FakeClock } from "../test-support/fake-clock.ts";
+import { FakeHttp } from "../test-support/fake-http.ts";
+import { FakeSnapshots } from "../test-support/fake-snapshots.ts";
+import { createMigratedDatabases } from "../test-support/migrated-databases.ts";
+import { rssDocument } from "../test-support/sample-feeds.ts";
+import { FeedFetcher } from "./feed-fetcher.ts";
+import { FeedStore } from "./feed-store.ts";
+import { Library } from "./library.ts";
+import { PostBodyCache } from "./post-body-cache.ts";
+
+const ALPHA_URL = "https://a.example/feed";
+const BETA_URL = "https://b.example/feed";
+
+describe("FeedStore", () => {
+  let http: FakeHttp;
+  let snapshots: FakeSnapshots;
+  let library: Library;
+  let store: FeedStore;
+
+  beforeEach(async () => {
+    http = new FakeHttp();
+    http.pages.set(ALPHA_URL, { body: rssDocument("Alpha", [{ title: "A1" }]), headers: { etag: '"a1"' } });
+    http.pages.set(BETA_URL, { body: rssDocument("Beta", [{ title: "B1" }]) });
+
+    const databases = await createMigratedDatabases();
+    const clock = new FakeClock();
+    snapshots = new FakeSnapshots();
+    library = new Library(databases.library, clock);
+    const bodies = new PostBodyCache(databases.cache, clock, 1_000_000);
+    store = new FeedStore(library, new FeedFetcher(http), bodies, snapshots);
+  });
+
+  async function postTitles(): Promise<string[]> {
+    const posts = await library.listPosts({}, 100);
+    return posts.map((post) => post.title).sort();
+  }
+
+  it("adds a feed with its posts, and refuses to add it twice", async () => {
+    await store.addFeed(ALPHA_URL);
+    expect(store.feeds.map((feed) => feed.title)).toEqual(["Alpha"]);
+    expect(await postTitles()).toEqual(["A1"]);
+    await expect(store.addFeed(ALPHA_URL)).rejects.toThrow("You already have Alpha");
+  });
+
+  it("refreshes the rest when one feed fails, then clears the error once it recovers", async () => {
+    await store.addFeed(ALPHA_URL);
+    await store.addFeed(BETA_URL);
+    http.unreachable.add(ALPHA_URL);
+    http.pages.set(BETA_URL, { body: rssDocument("Beta", [{ title: "B1" }, { title: "B2" }]) });
+
+    await store.refreshAll();
+    expect(await postTitles()).toEqual(["A1", "B1", "B2"]);
+    expect(store.feeds.map((feed) => feed.lastError)).toEqual(["could not connect", null]);
+    expect(store.isRefreshing).toBe(false);
+
+    http.unreachable.clear();
+    await store.refreshAll();
+    expect(store.feeds.map((feed) => feed.lastError)).toEqual([null, null]);
+  });
+
+  it("asks only for changes when refreshing, after taking a snapshot", async () => {
+    await store.addFeed(ALPHA_URL);
+    http.requests.length = 0;
+    await store.refreshAll();
+    expect(http.requests).toEqual([{ url: ALPHA_URL, headers: { "if-none-match": '"a1"' } }]);
+    expect(snapshots.dailyCount).toBe(1);
+  });
+
+  it("moves a removed feed to the removed list until it's restored", async () => {
+    const feed = await store.addFeed(ALPHA_URL);
+    await store.removeFeed(feed.id);
+    expect([store.feeds.length, store.removedFeeds.length]).toEqual([0, 1]);
+    await store.restoreFeed(feed.id);
+    expect([store.feeds.length, store.removedFeeds.length]).toEqual([1, 0]);
+  });
+
+  it("imports the feeds it exported, skipping ones already present", async () => {
+    await store.addFeed(ALPHA_URL);
+    await store.addFeed(BETA_URL);
+    const opml = store.exportOpml();
+    expect(await store.importOpml(opml)).toBe(0);
+
+    await store.removeFeed(store.feeds[0]!.id);
+    expect(await store.importOpml(opml)).toBe(1);
+    expect(store.feeds.map((feed) => feed.url)).toEqual([ALPHA_URL, BETA_URL]);
+  });
+});

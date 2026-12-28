@@ -1,0 +1,49 @@
+{
+  "name": "feed-reader",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "wireit",
+    "build": "wireit",
+    "test": "wireit",
+    "test:e2e": "wireit",
+    "check": "wireit"
+  },
+  "wireit": {
+    "dev": {
+      "dependencies": [
+        "./packages/desktop:dev"
+      ]
+    },
+    "build": {
+      "dependencies": [
+        "./packages/desktop:build"
+      ]
+    },
+    "test": {
+      "dependencies": [
+        "./packages/core:test",
+        "./packages/desktop:test"
+      ]
+    },
+    "test:e2e": {
+      "dependencies": [
+        "./packages/desktop:test:e2e"
+      ]
+    },
+    "check": {
+      "dependencies": [
+        "./packages/core:check",
+        "./packages/desktop:check"
+      ]
+    }
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "wireit": "^0.15.0"
+  }
+}

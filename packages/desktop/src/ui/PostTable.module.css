@@ -1,0 +1,19 @@
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  padding-block: var(--mantine-spacing-sm);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.title {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.details {
+  margin-top: 2px;
+}
