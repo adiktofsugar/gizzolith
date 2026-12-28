@@ -6,6 +6,7 @@ import type { ReflowSettings, Screen } from "./reflow-settings.ts";
 
 export interface ReflowedPage {
   width: number;
+  /** Without blank space above or below, so 0 for a blank page. */
   height: number;
   /** RGBA, ready for ImageData. */
   pixels: Uint8ClampedArray<ArrayBuffer>;
@@ -14,6 +15,10 @@ export interface ReflowedPage {
 
 const RGB_CHANNELS = 3;
 const LEFT_TO_RIGHT = 0;
+// 1 would only break lines that are too long, leaving narrow columns narrow.
+const REJOIN_SHORT_LINES = 2;
+// k2pdfopt requires a screen height, though a page that scrolls has none.
+const HEIGHT_PER_WIDTH = 1.5;
 
 /** How large to render a page before reflowing it. This is KOReader's formula, so font sizes match its own. */
 export function sourceZoom(area: Box, settings: ReflowSettings, screen: Screen): number {
@@ -36,9 +41,9 @@ export class ReflowEngine {
     const source = { ...image, channels: RGB_CHANNELS };
     const result = this.#module.reflow(source, {
       deviceWidth: screen.width,
-      deviceHeight: screen.height,
+      deviceHeight: Math.round(screen.width * HEIGHT_PER_WIDTH),
       deviceDpi: screen.dpi,
-      wrap: 1,
+      wrap: REJOIN_SHORT_LINES,
       columns: settings.maxColumns,
       justification: settings.justification,
       indent: settings.detectIndent ? 1 : 0,

@@ -1,0 +1,34 @@
+.reader {
+  width: 100%;
+  max-width: 42rem;
+  margin-inline: auto;
+}
+
+.settings {
+  position: sticky;
+  top: var(--mantine-spacing-xs);
+  z-index: 1;
+  align-self: flex-end;
+}
+
+.pages {
+  position: relative;
+  /* The virtualizer corrects the scroll position itself, and both doing it would move twice as far. */
+  overflow-anchor: none;
+}
+
+.page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+.drawnPage {
+  padding-bottom: 1rem;
+}
+
+.original {
+  max-width: 60rem;
+  margin-inline: auto;
+}

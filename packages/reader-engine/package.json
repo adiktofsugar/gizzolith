@@ -5,9 +5,7 @@
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./fonts/*": "./dist/fonts/*",
-    "./book": "./src/BookEngine.ts"
+    ".": "./src/index.ts"
   },
   "scripts": {
     "build": "wireit",
@@ -20,8 +18,7 @@
       "files": [
         "CMakeLists.txt",
         "build.sh",
-        "native/**",
-        "cmake/**"
+        "native/**"
       ],
       "output": [
         "dist/**"
@@ -54,8 +51,5 @@
   },
   "dependencies": {
     "mupdf": "^1.28.6"
-  },
-  "devDependencies": {
-    "fflate": "^0.8.4"
   }
 }

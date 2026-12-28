@@ -1,4 +1,4 @@
-/** Names, units and defaults follow KOReader's PDF settings. */
+/** Names and units follow KOReader's PDF settings. The defaults suit one long scroll. */
 export interface ReflowSettings {
   fontSize: number;
   /** Inches. */
@@ -23,11 +23,11 @@ export interface ReflowSettings {
 
 export const DEFAULT_REFLOW_SETTINGS: ReflowSettings = {
   fontSize: 1,
-  pageMargin: 0.1,
+  pageMargin: 0,
   lineSpacing: 1.2,
   wordSpacing: -0.2,
   maxColumns: 2,
-  justification: 3,
+  justification: 0,
   contrast: 1,
   whiteThreshold: 255,
   detectIndent: true,
@@ -39,6 +39,5 @@ export const DEFAULT_REFLOW_SETTINGS: ReflowSettings = {
 export interface Screen {
   /** Physical pixels. */
   width: number;
-  height: number;
   dpi: number;
 }

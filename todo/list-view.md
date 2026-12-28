@@ -1,6 +1,6 @@
 # List View
 
-This is the main view for the feeds. It's easy, technically, but difficult to design a good ux for. This should be completely separate from the Reader view, which is basically just KOReader (or an embedded one).
+This is the main view for the feeds. It's easy, technically, but difficult to design a good ux for. This should be completely separate from the Reader view.
 
 I don't see any reason to have a preview of a post, so this can be a full screen page. We want to show the posts someone is most likely to want to see, and also to let them easily assign specific ones to less important labels (like "read later"). In some sense, it should be like google's inbox, where the inbox should be empty most of the time - you either quickly read the email or you snooze it for later.
 

@@ -36,13 +36,13 @@ export class DisplayStore {
     return this.opening;
   }
 
-  async loadFullArticle(): Promise<void> {
+  async loadFullArticle(timeoutMs?: number): Promise<void> {
     const post = this.post;
     if (!post?.url) return;
 
     let fetched: FetchedArticle;
     try {
-      fetched = await this.fetcher.fetch(post.url);
+      fetched = await this.fetcher.fetch(post.url, timeoutMs);
     } catch (error) {
       runInAction(() => (this.fetchProblem = describeError(error)));
       return;

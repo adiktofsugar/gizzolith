@@ -95,5 +95,3 @@ set_target_properties(reflow PROPERTIES
     SUFFIX .mjs
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/dist
 )
-
-include(cmake/crengine.cmake)

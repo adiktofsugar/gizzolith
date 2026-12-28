@@ -1,9 +1,8 @@
-import { EXTERNAL_OPENER, type PostDetails } from "@feed-reader/core";
-import { Alert, Anchor, Button, Container, Group, SegmentedControl, Stack, Text, Title } from "@mantine/core";
-import { useLocalStorage } from "@mantine/hooks";
+import { DEFAULT_FETCH_TIMEOUT_MS, EXTERNAL_OPENER, type PostDetails } from "@feed-reader/core";
+import { Alert, Anchor, Button, Container, Group, NumberInput, Stack, Text, Title } from "@mantine/core";
 import { observer } from "mobx-react-lite";
-import { lazy, Suspense, useEffect, useState } from "react";
-import { Link, useLocation, useParams, useSearchParams } from "react-router";
+import { type FormEvent, lazy, Suspense, useEffect, useState } from "react";
+import { Link, useLocation, useParams } from "react-router";
 import { useService } from "../ui/service-context.ts";
 import { useReportedAction } from "../ui/use-reported-action.ts";
 import { type DisplayStore, DisplayStoreFactory } from "./DisplayStore.ts";
@@ -14,16 +13,6 @@ const PdfArticle = lazy(async () => {
   const module = await import("./PdfArticle.tsx");
   return { default: module.PdfArticle };
 });
-
-const BookArticle = lazy(async () => {
-  const module = await import("./BookArticle.tsx");
-  return { default: module.BookArticle };
-});
-
-const VIEWS = [
-  { value: "native", label: "Native" },
-  { value: "koreader", label: "KOReader" },
-];
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
 
@@ -62,9 +51,52 @@ function PostHeading({ post }: { post: PostDetails }) {
   );
 }
 
+const MAX_TIMEOUT_SECONDS = 600;
+
+const FetchProblem = observer(function FetchProblem({ store }: { store: DisplayStore }) {
+  const [timeoutSeconds, setTimeoutSeconds] = useState<number | string>(DEFAULT_FETCH_TIMEOUT_MS / 1000);
+  const retry = useReportedAction((timeoutMs: number) => store.loadFullArticle(timeoutMs));
+  if (store.fetchProblem === null) return null;
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    retry.run(Number(timeoutSeconds) * 1000);
+  }
+
+  return (
+    <Alert color="yellow" title="Couldn't load the full article">
+      <Stack gap="xs">
+        {store.fetchProblem}
+        {!store.hasFetchedPage && (
+          <form onSubmit={submit}>
+            <Group align="end" gap="xs">
+              <NumberInput
+                label="Timeout (seconds)"
+                size="xs"
+                w={130}
+                min={1}
+                max={MAX_TIMEOUT_SECONDS}
+                allowDecimal={false}
+                required
+                withAsterisk={false}
+                value={timeoutSeconds}
+                onChange={setTimeoutSeconds}
+              />
+              <Button type="submit" variant="default" size="xs" loading={retry.isRunning}>
+                Retry
+              </Button>
+            </Group>
+          </form>
+        )}
+      </Stack>
+    </Alert>
+  );
+});
+
 const FullArticleButton = observer(function FullArticleButton({ store }: { store: DisplayStore }) {
   const load = useReportedAction(() => store.loadFullArticle());
-  if (!store.post?.url || store.hasFetchedPage) return null;
+  const isRetryShown = store.fetchProblem !== null;
+  if (!store.post?.url || store.hasFetchedPage || isRetryShown) return null;
   return (
     <Button variant="default" size="compact-sm" loading={load.isRunning} onClick={load.run}>
       Load full article
@@ -72,35 +104,11 @@ const FullArticleButton = observer(function FullArticleButton({ store }: { store
   );
 });
 
-function HtmlArticle({ html }: { html: string }) {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [lastView, setLastView] = useLocalStorage({
-    key: "article-view",
-    defaultValue: "native",
-    getInitialValueInEffect: false,
-  });
-  const view = searchParams.get("view") ?? lastView;
-
-  function changeView(next: string): void {
-    setLastView(next);
-    setSearchParams({ view: next }, { replace: true });
-  }
-
-  return (
-    <Stack>
-      <Group justify="center">
-        <SegmentedControl aria-label="View" data={VIEWS} value={view} onChange={changeView} />
-      </Group>
-      {view === "koreader" ? <BookArticle html={html} /> : <NativeArticle html={html} />}
-    </Stack>
-  );
-}
-
 const Article = observer(function Article({ store }: { store: DisplayStore }) {
   const { content } = store;
   if (!content) return <Text c="dimmed">This post has no text to show here.</Text>;
   if (content.kind === "pdf") return <PdfArticle contents={content.contents} />;
-  return <HtmlArticle html={content.html} />;
+  return <NativeArticle html={content.html} />;
 });
 
 const Display = observer(function Display({ feedId, postId }: { feedId: number; postId: number }) {
@@ -112,16 +120,12 @@ const Display = observer(function Display({ feedId, postId }: { feedId: number; 
     // `open` is a new function each render.
   }, [store, feedId, postId]);
 
-  const { post, isLoaded, fetchProblem } = store;
+  const { post, isLoaded } = store;
   if (!post) return isLoaded ? <Text>This post doesn't exist.</Text> : null;
   return (
     <Stack>
       <PostHeading post={post} />
-      {fetchProblem && (
-        <Alert color="yellow" title="Couldn't load the full article">
-          {fetchProblem}
-        </Alert>
-      )}
+      <FetchProblem store={store} />
       {isLoaded ? (
         <Suspense>
           <Article store={store} />

@@ -16,6 +16,7 @@ const COURIER_ADVANCE = 0.6 * FONT_SIZE;
 const X_HEIGHT_MIDDLE = 0.25 * FONT_SIZE;
 const TOP = 72;
 const LINES_PER_COLUMN = 45;
+const FIRST_PAGE_OBJECT = 5;
 const WORD_LENGTHS = [5, 8, 3, 6, 9, 4, 7];
 
 function pickColor(index: number): [number, number, number] {
@@ -24,23 +25,31 @@ function pickColor(index: number): [number, number, number] {
   return [level(index), level(Math.floor(index / 9)), level(Math.floor(index / 81))];
 }
 
-function wrapInPdf(content: string): Uint8Array {
+function wrapInPdf(content: string, pageCount: number): Uint8Array {
+  const pages = Array.from({ length: pageCount }, (_, index) => ({ number: index + FIRST_PAGE_OBJECT }));
+  const pageObjects = pages.map(
+    ({ number }) => `${number} 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}]/Contents 3 0 R
+/Resources<</Font<</F1 4 0 R>>>>>> endobj`,
+  );
+  const references = pages.map(({ number }) => `${number} 0 R`);
   // MuPDF rebuilds the missing cross-reference table, so none is written.
   const pdf = `%PDF-1.4
 1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj
-2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj
-3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}]/Contents 4 0 R
-/Resources<</Font<</F1 5 0 R>>>>>> endobj
-4 0 obj <</Length ${content.length}>> stream
+2 0 obj <</Type/Pages/Kids[${references.join(" ")}]/Count ${pageCount}>> endobj
+3 0 obj <</Length ${content.length}>> stream
 ${content}
 endstream endobj
-5 0 obj <</Type/Font/Subtype/Type1/BaseFont/Courier-Bold>> endobj
+4 0 obj <</Type/Font/Subtype/Type1/BaseFont/Courier-Bold>> endobj
+${pageObjects.join("\n")}
 trailer <</Root 1 0 R>>`;
   return new TextEncoder().encode(pdf);
 }
 
-/** A page of text in which every word has its own color, so a position can be checked by looking at it. */
-export function createColoredWordsPdf(columnLefts: number[], columnWidth: number) {
+/**
+ * A page of text in which every word has its own color, so a position can be checked by looking at it.
+ * Every page is the same.
+ */
+export function createColoredWordsPdf(columnLefts: number[], columnWidth: number, pageCount = 1) {
   const words: ColoredWord[] = [];
   const commands: string[] = [];
 
@@ -62,5 +71,5 @@ export function createColoredWordsPdf(columnLefts: number[], columnWidth: number
       }
     }
   }
-  return { pdf: wrapInPdf(commands.join("\n")), words };
+  return { pdf: wrapInPdf(commands.join("\n"), pageCount), words };
 }

@@ -3,6 +3,7 @@
 #include <emscripten/bind.h>
 #include <emscripten/val.h>
 
+#include <algorithm>
 #include <cstring>
 #include <stdexcept>
 #include <vector>
@@ -78,11 +79,32 @@ void loadSource(WILLUSBITMAP& bitmap, const SourcePage& page) {
     val(emscripten::typed_memory_view(expectedSize, bitmap.data)).call<void>("set", page.pixels);
 }
 
-RgbaPixels copyAsRgba(WILLUSBITMAP& bitmap) {
-    std::vector<unsigned char> rgba(static_cast<size_t>(bitmap.width) * bitmap.height * 4);
+struct RowRange {
+    int start;
+    int end;
+};
+
+bool isBlankRow(WILLUSBITMAP& bitmap, int row) {
+    const unsigned char* start = bmp_rowptr_from_top(&bitmap, row);
+    const unsigned char* end = start + static_cast<size_t>(bitmap.width) * (bitmap.bpp / 8);
+    return std::all_of(start, end, [](unsigned char level) { return level == 255; });
+}
+
+// k2pdfopt adds space above and below even with no margin, which would leave gaps between pages in a scroll.
+RowRange findContentRows(WILLUSBITMAP& bitmap) {
+    int start = 0;
+    int end = bitmap.height;
+    while (start < end && isBlankRow(bitmap, start)) start++;
+    while (end > start && isBlankRow(bitmap, end - 1)) end--;
+    return {start, end};
+}
+
+RgbaPixels copyAsRgba(WILLUSBITMAP& bitmap, RowRange rows) {
+    const int height = rows.end - rows.start;
+    std::vector<unsigned char> rgba(static_cast<size_t>(bitmap.width) * height * 4);
     unsigned char* target = rgba.data();
     const int channels = bitmap.bpp / 8;
-    for (int row = 0; row < bitmap.height; row++) {
+    for (int row = rows.start; row < rows.end; row++) {
         const unsigned char* source = bmp_rowptr_from_top(&bitmap, row);
         for (int column = 0; column < bitmap.width; column++, source += channels, target += 4) {
             target[0] = source[0];
@@ -95,7 +117,7 @@ RgbaPixels copyAsRgba(WILLUSBITMAP& bitmap) {
     return RgbaPixels(val::global("Uint8ClampedArray").new_(emscripten::typed_memory_view(rgba.size(), rgba.data())));
 }
 
-PieceNumbers copyPieces(const KOPTContext& context, const SourcePage& page) {
+PieceNumbers copyPieces(const KOPTContext& context, const SourcePage& page, RowRange rows) {
     std::vector<float> numbers;
     numbers.reserve(static_cast<size_t>(context.rectmaps.n) * 8);
     const double sourceDpi = context.dev_dpi * context.quality;
@@ -105,7 +127,7 @@ PieceNumbers copyPieces(const KOPTContext& context, const SourcePage& page) {
         const double pointsPerPixelY = sourceDpi / piece.srcdpih / page.zoom;
         numbers.insert(numbers.end(), {
             static_cast<float>(piece.coords[1].x),
-            static_cast<float>(piece.coords[1].y),
+            static_cast<float>(piece.coords[1].y - rows.start),
             static_cast<float>(piece.coords[2].x),
             static_cast<float>(piece.coords[2].y),
             static_cast<float>(piece.coords[0].x * pointsPerPixelX + page.originX),
@@ -147,7 +169,13 @@ ReflowedPage reflow(const SourcePage& page, const ReflowSettings& settings) {
 
     k2pdfopt_reflow_bmp(&context);
 
-    ReflowedPage result{context.dst.width, context.dst.height, copyAsRgba(context.dst), copyPieces(context, page)};
+    const RowRange rows = findContentRows(context.dst);
+    ReflowedPage result{
+        context.dst.width,
+        rows.end - rows.start,
+        copyAsRgba(context.dst, rows),
+        copyPieces(context, page, rows),
+    };
     bmp_free(&context.dst);
     wrectmaps_free(&context.rectmaps);
     boxaDestroy(&context.rboxa);

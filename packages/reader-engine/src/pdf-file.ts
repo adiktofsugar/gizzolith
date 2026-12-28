@@ -21,14 +21,35 @@ export interface PageWord {
 const WHITE = 255;
 
 export class PdfFile {
+  readonly pageCount: number;
   readonly #document: mupdf.Document;
 
+  /** Throws an error that can be shown to the reader when the PDF can't be used. */
   constructor(contents: Uint8Array) {
-    this.#document = mupdf.Document.openDocument(contents, "application/pdf");
+    let document: mupdf.Document | undefined;
+    let isLocked: boolean;
+    let pageCount: number;
+    try {
+      document = mupdf.Document.openDocument(contents, "application/pdf");
+      isLocked = document.needsPassword();
+      // Some damage only comes to light here.
+      pageCount = isLocked ? 0 : document.countPages();
+    } catch (cause) {
+      document?.destroy();
+      const reason = cause instanceof Error ? cause.message : String(cause);
+      throw new Error(`The file is damaged or incomplete: ${reason}`, { cause });
+    }
+    if (isLocked || pageCount === 0) {
+      document.destroy();
+      throw new Error(isLocked ? "The file is protected by a password" : "The file has no pages");
+    }
+    this.#document = document;
+    this.pageCount = pageCount;
   }
 
-  get pageCount(): number {
-    return this.#document.countPages();
+  /** MuPDF recovers what it can from a damaged file, and leaves pages blank where it can't. */
+  get wasRepaired(): boolean {
+    return this.#document.asPDF()?.wasRepaired() ?? false;
   }
 
   pageBox(pageIndex: number): Box {

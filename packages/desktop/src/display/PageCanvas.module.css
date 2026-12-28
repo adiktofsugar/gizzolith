@@ -1,6 +1,5 @@
 .page {
   position: relative;
-  border: 1px solid var(--mantine-color-default-border);
 }
 
 .canvas {

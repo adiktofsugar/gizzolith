@@ -3,10 +3,13 @@ import { json } from "node:stream/consumers";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { SqlStatement, SqlValue } from "@feed-reader/core";
+import { Agent, fetch } from "undici";
 import type { SnapshotFolder } from "./snapshot-folder.ts";
 import type { SqliteFile } from "./sqlite-file.ts";
 
-const FETCH_TIMEOUT_MS = 30_000;
+const TIMEOUT_CODES = new Set(["ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT"]);
+/** The part of a fetch's timeout spent on one of a site's addresses before trying the next. */
+const SHARE_PER_ADDRESS = 0.1;
 const USER_AGENT = "Mozilla/5.0 (compatible; feed-reader)";
 
 type Handler = (body: never, response: ServerResponse) => unknown;
@@ -23,6 +26,7 @@ interface BatchBody {
 interface FetchBody {
   url: string;
   headers: Record<string, string>;
+  timeoutMs: number;
 }
 
 /** Gives the browser what the packaged app gets natively: SQLite files, and fetching without CORS. */
@@ -70,10 +74,30 @@ export class DevBackend {
     }
   }
 
-  private async relayFetch({ url, headers }: FetchBody, response: ServerResponse): Promise<void> {
+  private async relayFetch(request: FetchBody, response: ServerResponse): Promise<void> {
+    const { timeoutMs } = request;
+    // Node gives each address 250 ms by default, which distant sites can't always meet.
+    const timeoutPerAddress = Math.ceil(timeoutMs * SHARE_PER_ADDRESS);
+    const agent = new Agent({
+      autoSelectFamily: true,
+      autoSelectFamilyAttemptTimeout: timeoutPerAddress,
+      connect: { timeout: timeoutMs },
+      headersTimeout: timeoutMs,
+      bodyTimeout: timeoutMs,
+    });
+    try {
+      await this.relayThrough(agent, request, response);
+    } finally {
+      await agent.destroy();
+    }
+  }
+
+  private async relayThrough(agent: Agent, request: FetchBody, response: ServerResponse): Promise<void> {
+    const { url, headers, timeoutMs } = request;
     const upstream = await fetch(url, {
+      dispatcher: agent,
       headers: { "user-agent": USER_AGENT, ...headers },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const details = {
       status: upstream.status,
@@ -99,9 +123,12 @@ export class DevBackend {
 
   private describeFailure(error: unknown): string {
     if (!(error instanceof Error)) return String(error);
-    if (error.name === "TimeoutError") return "The site took too long to answer";
     // Node's fetch reports every network failure as "fetch failed" and puts the reason in the cause.
-    const cause = error.cause instanceof Error ? error.cause.message : undefined;
-    return cause ?? error.message;
+    const cause = error.cause instanceof Error ? error.cause : error;
+    // A site with several addresses fails with one error for each, and no message overall.
+    const reasons: NodeJS.ErrnoException[] = cause instanceof AggregateError ? cause.errors : [cause];
+    const isTimeout = reasons.some(({ name, code }) => name === "TimeoutError" || TIMEOUT_CODES.has(code ?? ""));
+    if (isTimeout) return "The site took too long to answer";
+    return reasons[0]?.message || error.message;
   }
 }

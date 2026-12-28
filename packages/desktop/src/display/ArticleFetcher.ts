@@ -19,8 +19,8 @@ function isPdf(response: HttpResponse): boolean {
 export class ArticleFetcher {
   constructor(private readonly http = inject(HTTP_FETCHER)) {}
 
-  async fetch(url: string): Promise<FetchedArticle> {
-    const response = await this.http.get(url);
+  async fetch(url: string, timeoutMs?: number): Promise<FetchedArticle> {
+    const response = await this.http.get(url, { timeoutMs });
     const isSuccess = response.status >= 200 && response.status < 300;
     if (!isSuccess) throw new Error(`The site answered with HTTP ${response.status}`);
     if (isPdf(response)) return { kind: "pdf", contents: response.body };

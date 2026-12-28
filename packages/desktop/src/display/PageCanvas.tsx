@@ -5,9 +5,13 @@ import classes from "./PageCanvas.module.css";
 interface PageCanvasProps {
   label: string;
   image: ImageData;
-  /** In image pixels, like the points given to onTap. */
-  highlight: Box | null;
-  onTap: (point: Point) => void;
+  /** In image pixels, like the points given to onTap. Scrolled into view when it appears. */
+  highlight?: Box;
+  onTap?: (point: Point) => void;
+}
+
+function scrollToCenter(element: HTMLElement | null): void {
+  element?.scrollIntoView({ block: "center" });
 }
 
 export function PageCanvas({ label, image, highlight, onTap }: PageCanvasProps) {
@@ -22,7 +26,7 @@ export function PageCanvas({ label, image, highlight, onTap }: PageCanvasProps) 
     const pixelsPerCssPixel = image.width / shown.width;
     const x = (event.clientX - shown.left) * pixelsPerCssPixel;
     const y = (event.clientY - shown.top) * pixelsPerCssPixel;
-    onTap({ x, y });
+    onTap?.({ x, y });
   };
 
   return (
@@ -38,6 +42,7 @@ export function PageCanvas({ label, image, highlight, onTap }: PageCanvasProps) 
       />
       {highlight && (
         <div
+          ref={scrollToCenter}
           className={classes.highlight}
           data-testid={`${label} highlight`}
           style={{

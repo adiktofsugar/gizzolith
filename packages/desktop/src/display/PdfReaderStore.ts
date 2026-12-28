@@ -5,7 +5,6 @@ import {
   type PageImage,
   type PageWord,
   PdfFile,
-  type Piece,
   type Point,
   ReflowEngine,
   type ReflowedPage,
@@ -15,35 +14,22 @@ import {
   squaredDistanceToBox,
 } from "@feed-reader/reader-engine";
 import { injectable } from "@needle-di/core";
-import { action, observable, observableRef } from "mobx";
+import { action, observable, observableRef, runInAction } from "mobx";
 
-/** Percentages of the page to keep. */
-interface Crop {
-  horizontal: [number, number];
-  vertical: [number, number];
+/** A place in the document that stays the same however the text is laid out. */
+export interface PdfPlace {
+  pageIndex: number;
+  /** In PDF points on the original page. */
+  point: Point;
 }
 
-interface PdfPage {
-  /** Only drawn while comparing. */
-  original: PageImage | null;
-  reflowed: ReflowedPage;
-  words: PageWord[];
-}
-
-interface TappedPlace extends Piece {
+interface OriginalPage {
+  pageIndex: number;
+  image: PageImage;
+  /** What was tapped, in PDF points. */
+  tapped: Box;
   /** Empty when the PDF has no text there, as in a scan without a text layer. */
   text: string;
-}
-
-function cropBox(page: Box, crop: Crop): Box {
-  const [left, right] = crop.horizontal;
-  const [top, bottom] = crop.vertical;
-  return {
-    x: page.x + (page.width * left) / 100,
-    y: page.y + (page.height * top) / 100,
-    width: (page.width * (right - left)) / 100,
-    height: (page.height * (bottom - top)) / 100,
-  };
 }
 
 /** Scans often have word boxes tall enough to overlap the next line, so several can contain the point. */
@@ -57,95 +43,137 @@ function wordAt(words: PageWord[], point: Point): PageWord | undefined {
   return nearestFirst[0];
 }
 
+function letBrowserCatchUp(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve));
+}
+
 export class PdfReaderStore {
-  @observable accessor pageCount = 0;
-  @observable accessor pageIndex = 0;
+  readonly pageCount: number;
+  /** Only pages that are shown, since each one's pixels can take tens of megabytes. */
+  readonly pages = observable.map<number, ReflowedPage>(undefined, { deep: false });
+  readonly failedPages = observable.set<number>();
   @observableRef accessor settings: ReflowSettings = DEFAULT_REFLOW_SETTINGS;
-  @observableRef accessor crop: Crop = { horizontal: [0, 100], vertical: [0, 100] };
-  @observable accessor isComparing = false;
-  @observableRef accessor result: PdfPage | null = null;
-  @observableRef accessor tapped: TappedPlace | null = null;
+  @observableRef accessor original: OriginalPage | null = null;
 
-  #file: PdfFile | null = null;
+  readonly #shownPages = new Set<number>();
+  /** Height divided by width, kept after a page is hidden so its space doesn't change. */
+  readonly #pageShapes = new Map<number, number>();
   #screen: Screen | null = null;
+  #isDrawing = false;
+  #isClosed = false;
 
-  constructor(private readonly engine: ReflowEngine) {}
-
-  @action
-  open(contents: Uint8Array): void {
-    const file = new PdfFile(contents);
-    this.close();
-    this.#file = file;
+  constructor(
+    private readonly engine: ReflowEngine,
+    private readonly file: PdfFile,
+  ) {
     this.pageCount = file.pageCount;
-    this.pageIndex = 0;
-    this.#update();
+  }
+
+  /** A blank page is normal in a sound file, but probably lost content in a repaired one. */
+  isPageLost(pageIndex: number): boolean {
+    return this.#pageShapes.get(pageIndex) === 0 && this.file.wasRepaired;
   }
 
   close(): void {
-    this.#file?.close();
-    this.#file = null;
-  }
-
-  @action
-  setComparing(isComparing: boolean): void {
-    this.isComparing = isComparing;
-    this.#update();
+    this.#isClosed = true;
+    this.file.close();
   }
 
   @action
   setScreen(screen: Screen): void {
     this.#screen = screen;
-    this.#update();
-  }
-
-  @action
-  goToPage(pageIndex: number): void {
-    this.pageIndex = Math.min(Math.max(pageIndex, 0), this.pageCount - 1);
-    this.#update();
+    this.#startOver();
   }
 
   @action
   changeSettings(changes: Partial<ReflowSettings>): void {
     this.settings = { ...this.settings, ...changes };
-    this.#update();
+    this.#startOver();
+  }
+
+  /** Height divided by width. A guess until the page has been drawn once. */
+  pageShape(pageIndex: number): number {
+    const known = this.#pageShapes.get(pageIndex);
+    if (known !== undefined) return known;
+    const [firstDrawn] = this.#pageShapes.values();
+    if (firstDrawn) return firstDrawn;
+    const { width, height } = this.file.pageBox(pageIndex);
+    return height / width;
+  }
+
+  showPage(pageIndex: number): void {
+    this.#shownPages.add(pageIndex);
+    void this.#drawShownPages();
   }
 
   @action
-  changeCrop(changes: Partial<Crop>): void {
-    this.crop = { ...this.crop, ...changes };
-    this.#update();
+  hidePage(pageIndex: number): void {
+    this.#shownPages.delete(pageIndex);
+    this.pages.delete(pageIndex);
   }
 
+  /** `point` is in pixels of the reflowed page, and `imageWidth` in physical pixels. */
   @action
-  tap(side: keyof Piece, point: Point): void {
-    if (!this.result) return;
-    const { positions } = this.result.reflowed;
-    const piece = positions.pieceAt(side, point);
-    const original = side === "original" ? point : positions.toOriginal(point);
-    if (!piece || !original) return;
+  openOriginal(pageIndex: number, point: Point, imageWidth: number): void {
+    const positions = this.pages.get(pageIndex)?.positions;
+    const piece = positions?.pieceAt("reflowed", point);
+    const place = positions?.toOriginal(point);
+    if (!piece || !place) return;
 
-    const word = wordAt(this.result.words, original);
-    const wordOnReflowed = word && positions.boxToReflowed(word.box);
-    this.tapped = wordOnReflowed
-      ? { text: word.text, original: word.box, reflowed: wordOnReflowed }
-      : { ...piece, text: "" };
-  }
-
-  #update(): void {
-    const file = this.#file;
-    const screen = this.#screen;
-    if (!file || !screen) return;
-
-    const page = file.pageBox(this.pageIndex);
-    const area = cropBox(page, this.crop);
-    const source = file.renderPage(this.pageIndex, area, sourceZoom(area, this.settings, screen));
-
-    this.tapped = null;
-    this.result = {
-      original: this.isComparing ? file.renderPage(this.pageIndex, page, screen.width / page.width) : null,
-      reflowed: this.engine.reflow(source, this.settings, screen),
-      words: file.pageWords(this.pageIndex),
+    const word = wordAt(this.file.pageWords(pageIndex), place);
+    const page = this.file.pageBox(pageIndex);
+    this.original = {
+      pageIndex,
+      image: this.file.renderPage(pageIndex, page, imageWidth / page.width),
+      tapped: word?.box ?? piece.original,
+      text: word?.text ?? "",
     };
+  }
+
+  @action
+  closeOriginal(): void {
+    this.original = null;
+  }
+
+  #startOver(): void {
+    this.pages.clear();
+    this.failedPages.clear();
+    this.#pageShapes.clear();
+    void this.#drawShownPages();
+  }
+
+  #nextPage(): number | undefined {
+    return [...this.#shownPages].find((pageIndex) => !this.pages.has(pageIndex) && !this.failedPages.has(pageIndex));
+  }
+
+  async #drawShownPages(): Promise<void> {
+    if (this.#isDrawing) return;
+    this.#isDrawing = true;
+    while (true) {
+      await letBrowserCatchUp();
+      // Everything may have changed while waiting, so nothing is carried over from before it.
+      const pageIndex = this.#nextPage();
+      const screen = this.#screen;
+      if (this.#isClosed || !screen || pageIndex === undefined) break;
+      this.#draw(pageIndex, screen);
+    }
+    this.#isDrawing = false;
+  }
+
+  #draw(pageIndex: number, screen: Screen): void {
+    runInAction(() => {
+      try {
+        const area = this.file.pageBox(pageIndex);
+        const source = this.file.renderPage(pageIndex, area, sourceZoom(area, this.settings, screen));
+        const page = this.engine.reflow(source, this.settings, screen);
+        this.#pageShapes.set(pageIndex, page.height / page.width);
+        this.pages.set(pageIndex, page);
+      } catch (error) {
+        // One damaged page shouldn't stop the rest from showing.
+        console.error(`Could not draw PDF page ${pageIndex + 1}`, error);
+        this.failedPages.add(pageIndex);
+      }
+    });
   }
 }
 
@@ -153,8 +181,9 @@ export class PdfReaderStore {
 export class PdfReaderStoreFactory {
   #engine: Promise<ReflowEngine> | null = null;
 
-  async create(): Promise<PdfReaderStore> {
+  async create(contents: Uint8Array): Promise<PdfReaderStore> {
     this.#engine ??= ReflowEngine.load();
-    return new PdfReaderStore(await this.#engine);
+    const engine = await this.#engine;
+    return new PdfReaderStore(engine, new PdfFile(contents));
   }
 }

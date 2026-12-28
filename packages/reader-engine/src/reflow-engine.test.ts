@@ -5,7 +5,7 @@ import { type PageImage, PdfFile } from "./pdf-file.ts";
 import { type ReflowedPage, ReflowEngine, sourceZoom } from "./reflow-engine.ts";
 import { DEFAULT_REFLOW_SETTINGS, type ReflowSettings } from "./reflow-settings.ts";
 
-const SCREEN = { width: 800, height: 1200, dpi: 160 };
+const SCREEN = { width: 800, dpi: 160 };
 const TWO_COLUMNS = { lefts: [54, 318], width: 240 };
 // Antialiasing and resampling blend ink with the white around it, but a word's darkest pixel stays close to its color.
 const COLOR_TOLERANCE = 7;
@@ -84,10 +84,19 @@ describe("ReflowEngine", () => {
     expect(large.height).toBeGreaterThan(normal.height);
   });
 
-  test("handles a blank page", () => {
+  test.each([0, 0.1])("leaves no blank space above or below with a margin of %s", (pageMargin) => {
+    const { width, height, pixels } = reflowSample({ pageMargin }).reflowed;
+    const bytesPerRow = width * 4;
+    const hasInk = (row: number) => pixels.subarray(row * bytesPerRow, (row + 1) * bytesPerRow).some((level) => level < 255);
+    expect(hasInk(0)).toBe(true);
+    expect(hasInk(height - 1)).toBe(true);
+  });
+
+  test("gives a blank page no height", () => {
     const pixels = new Uint8Array(600 * 800 * 3).fill(255);
     const image: PageImage = { pixels, width: 600, height: 800, zoom: 1, originX: 0, originY: 0 };
     const reflowed = engine.reflow(image, DEFAULT_REFLOW_SETTINGS, SCREEN);
+    expect(reflowed.height).toBe(0);
     expect(reflowed.positions.pieces).toEqual([]);
     expect(reflowed.positions.toOriginal({ x: 10, y: 10 })).toBeUndefined();
   });

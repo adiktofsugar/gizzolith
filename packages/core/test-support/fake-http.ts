@@ -1,4 +1,4 @@
-import type { HttpFetcher, HttpResponse } from "../src/platform.ts";
+import type { FetchOptions, HttpFetcher, HttpResponse } from "../src/platform.ts";
 
 interface FakePage {
   body?: string | Uint8Array;
@@ -12,7 +12,7 @@ export class FakeHttp implements HttpFetcher {
   readonly unreachable = new Set<string>();
   readonly requests: { url: string; headers: Record<string, string> }[] = [];
 
-  async get(url: string, headers: Record<string, string> = {}): Promise<HttpResponse> {
+  async get(url: string, { headers = {} }: FetchOptions = {}): Promise<HttpResponse> {
     this.requests.push({ url, headers });
     if (this.unreachable.has(url)) throw new Error("could not connect");
 

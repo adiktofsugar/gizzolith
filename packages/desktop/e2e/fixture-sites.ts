@@ -12,7 +12,8 @@ function rss(title: string, posts: [title: string, date: string][]): string {
   return `<rss version="2.0"><channel><title>${title}</title><link>/</link>${items.join("")}</channel></rss>`;
 }
 
-export const LIBRARY_PDF = createColoredWordsPdf([54, 318], 240);
+export const LIBRARY_PDF_PAGES = 6;
+export const LIBRARY_PDF = createColoredWordsPdf([54, 318], 240, LIBRARY_PDF_PAGES);
 
 const LONG_PARAGRAPH = "Leaves gather in the corner of the yard, and nobody has moved them since the storm. ".repeat(20);
 const ESSAY = `<p>It begins<sup><a href="#fn:1">1</a></sup> with <a href="/posts/elsewhere">a link</a>.</p>
@@ -26,12 +27,15 @@ function essaysFeed(): string {
   const items = [
     item("Full essay", "/posts/full", ESSAY),
     item("Teaser", "/essays/teaser", `<p><a href="/essays/teaser">Read more</a></p>`),
+    item("Unreliable", "/essays/unreliable", `<p><a href="/essays/unreliable">Read more</a></p>`),
+    item("Damaged paper", "/damaged.pdf", "<p>A paper</p>"),
     item("Paper", "/paper.pdf", "<p>A paper</p>"),
   ];
   return `<rss version="2.0"><channel><title>Essays</title><link>/</link>${items.join("")}</channel></rss>`;
 }
 
 let gardenRequests = 0;
+let unreliableRequests = 0;
 
 const pages: Record<string, () => string | Uint8Array> = {
   "/essays/feed": essaysFeed,
@@ -40,6 +44,7 @@ const pages: Record<string, () => string | Uint8Array> = {
       ${`<p>The rest of the story. ${LONG_PARAGRAPH}</p>`.repeat(5)}</article></body></html>`,
   "/leaf.svg": () => LEAF,
   "/paper.pdf": () => LIBRARY_PDF.pdf,
+  "/damaged.pdf": () => LIBRARY_PDF.pdf.subarray(0, LIBRARY_PDF.pdf.length / 2),
   "/garden": () => `<html><head><link rel="alternate" type="application/rss+xml" href="/garden/feed"></head></html>`,
   "/garden/feed": () => {
     gardenRequests += 1;
@@ -58,6 +63,13 @@ const server = createServer((request, response) => {
   if (path === "/reset") {
     gardenRequests = 0;
     response.end();
+    return;
+  }
+  if (path === "/essays/unreliable") {
+    // Hangs up, then never answers, then works.
+    const turn = unreliableRequests++ % 3;
+    if (turn === 0) request.socket.destroy();
+    if (turn === 2) response.end(pages["/essays/teaser"]!());
     return;
   }
   const page = pages[path];

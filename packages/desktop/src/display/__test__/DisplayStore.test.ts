@@ -74,6 +74,19 @@ describe("DisplayStore", () => {
     expect(store.fetchProblem).toBe("The site answered with HTTP 403");
   });
 
+  it("clears the problem when retrying with a longer timeout works", async () => {
+    findBody.mockResolvedValue(null);
+    get.mockRejectedValueOnce(new Error("The site took too long to answer"));
+    await store.open(7, 1);
+    expect(store.fetchProblem).toBe("The site took too long to answer");
+
+    get.mockResolvedValue(respond(ARTICLE_PAGE));
+    await store.loadFullArticle(60_000);
+    expect(get).toHaveBeenLastCalledWith(POST.url, { timeoutMs: 60_000 });
+    expect(store.fetchProblem).toBeNull();
+    expect(shownHtml()).toContain("The whole story");
+  });
+
   it.each(["https://a.example/one", "https://a.example/paper.pdf"])("shows a PDF found at %s", async (url) => {
     findPost.mockResolvedValue({ ...POST, url });
     findBody.mockResolvedValue(url.endsWith(".pdf") ? `<p>${LONG_TEXT}</p>` : null);

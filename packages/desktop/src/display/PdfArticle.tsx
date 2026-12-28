@@ -1,83 +1,65 @@
+import { describeError } from "@feed-reader/core";
 import type { Box, PageImage, Point, ReflowSettings } from "@feed-reader/reader-engine";
-import { Group, Input, RangeSlider, SegmentedControl, SimpleGrid, Slider, Stack, Switch, Text } from "@mantine/core";
-import { useElementSize } from "@mantine/hooks";
+import { Alert, Button, Input, Modal, Popover, SegmentedControl, Slider, Stack, Text } from "@mantine/core";
+import { useElementSize, useMergedRef } from "@mantine/hooks";
+import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { observer } from "mobx-react-lite";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useService } from "../ui/service-context.ts";
-import { useReportedAction } from "../ui/use-reported-action.ts";
 import { PageCanvas } from "./PageCanvas.tsx";
-import { PageTurner } from "./PageTurner.tsx";
-import { type PdfReaderStore, PdfReaderStoreFactory } from "./PdfReaderStore.ts";
+import classes from "./PdfArticle.module.css";
+import { type PdfPlace, type PdfReaderStore, PdfReaderStoreFactory } from "./PdfReaderStore.ts";
 
 // Android's baseline density; the display's scale factor accounts for the rest.
 const BASE_DPI = 160;
+const MAX_ORIGINAL_WIDTH = 960;
+const COLUMN_CHOICES = ["1", "2", "3"];
 
-type NumericSetting = {
-  [Name in keyof ReflowSettings]: ReflowSettings[Name] extends number ? Name : never;
-}[keyof ReflowSettings];
-
-const SLIDERS: { name: NumericSetting; label: string; min: number; max: number; step: number }[] = [
+const SLIDERS = [
   { name: "fontSize", label: "Font size", min: 0.2, max: 3, step: 0.05 },
-  { name: "pageMargin", label: "Margin", min: 0, max: 1, step: 0.05 },
   { name: "lineSpacing", label: "Line spacing", min: 0.8, max: 2, step: 0.1 },
   { name: "contrast", label: "Contrast", min: 0.8, max: 10, step: 0.2 },
-];
+] as const;
 
-const CHOICES: { name: NumericSetting; label: string; options: { label: string; value: number }[] }[] = [
-  { name: "maxColumns", label: "Document columns", options: [1, 2, 3].map((value) => ({ label: `${value}`, value })) },
-  {
-    name: "wordSpacing",
-    label: "Word gap",
-    options: [
-      { label: "Small", value: 0.05 },
-      { label: "Auto", value: -0.2 },
-      { label: "Large", value: 0.375 },
-    ],
-  },
-  {
-    name: "justification",
-    label: "Alignment",
-    options: [
-      { label: "Auto", value: -1 },
-      { label: "Left", value: 0 },
-      { label: "Full", value: 3 },
-    ],
-  },
-];
+interface SettingsProps {
+  settings: ReflowSettings;
+  onChange: (changes: Partial<ReflowSettings>) => void;
+}
 
-const Controls = observer(function Controls({ reader }: { reader: PdfReaderStore }) {
+function Settings({ settings, onChange }: SettingsProps) {
   return (
-    <SimpleGrid cols={{ base: 2, md: 3 }} spacing="lg">
-      {SLIDERS.map(({ name, label, ...range }) => (
-        <Input.Wrapper key={name} label={label}>
-          <Slider
-            {...range}
-            thumbLabel={label}
-            defaultValue={reader.settings[name]}
-            onChangeEnd={(value) => reader.changeSettings({ [name]: value })}
-          />
-        </Input.Wrapper>
-      ))}
-      <Input.Wrapper label="Keep across">
-        <RangeSlider defaultValue={[0, 100]} onChangeEnd={(horizontal) => reader.changeCrop({ horizontal })} />
-      </Input.Wrapper>
-      <Input.Wrapper label="Keep down">
-        <RangeSlider defaultValue={[0, 100]} onChangeEnd={(vertical) => reader.changeCrop({ vertical })} />
-      </Input.Wrapper>
-      {CHOICES.map(({ name, label, options }) => (
-        <Input.Wrapper key={name} label={label}>
-          <SegmentedControl
-            fullWidth
-            aria-label={label}
-            data={options.map((option) => ({ label: option.label, value: `${option.value}` }))}
-            value={`${reader.settings[name]}`}
-            onChange={(value) => reader.changeSettings({ [name]: Number(value) })}
-          />
-        </Input.Wrapper>
-      ))}
-    </SimpleGrid>
+    <Popover position="bottom-end" width={300} withinPortal={false}>
+      <Popover.Target>
+        <Button variant="default" size="compact-sm">
+          Text settings
+        </Button>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <Stack>
+          {SLIDERS.map(({ name, label, ...range }) => (
+            <Input.Wrapper key={name} label={label}>
+              <Slider
+                {...range}
+                thumbLabel={label}
+                defaultValue={settings[name]}
+                onChangeEnd={(value) => onChange({ [name]: value })}
+              />
+            </Input.Wrapper>
+          ))}
+          <Input.Wrapper label="Document columns">
+            <SegmentedControl
+              fullWidth
+              aria-label="Document columns"
+              data={COLUMN_CHOICES}
+              value={`${settings.maxColumns}`}
+              onChange={(value) => onChange({ maxColumns: Number(value) })}
+            />
+          </Input.Wrapper>
+        </Stack>
+      </Popover.Dropdown>
+    </Popover>
   );
-});
+}
 
 function toImageData(image: PageImage): ImageData {
   const imageData = new ImageData(image.width, image.height);
@@ -100,80 +82,175 @@ function pointsToPixels(box: Box, image: PageImage): Box {
   };
 }
 
-function pixelsToPoints(point: Point, image: PageImage): Point {
-  return { x: point.x / image.zoom + image.originX, y: point.y / image.zoom + image.originY };
+const OriginalPage = observer(function OriginalPage({ reader }: { reader: PdfReaderStore }) {
+  const { original } = reader;
+  const image = useMemo(() => original && toImageData(original.image), [original]);
+  const title = original && `Page ${original.pageIndex + 1}${original.text && `: ${original.text}`}`;
+  return (
+    <Modal fullScreen opened={original !== null} onClose={() => reader.closeOriginal()} title={title}>
+      {original && image && (
+        <div className={classes.original}>
+          <PageCanvas
+            label="Original page"
+            image={image}
+            highlight={pointsToPixels(original.tapped, original.image)}
+          />
+        </div>
+      )}
+    </Modal>
+  );
+});
+
+const ReflowedPage = observer(function ReflowedPage({ reader, pageIndex }: { reader: PdfReaderStore; pageIndex: number }) {
+  useEffect(() => {
+    reader.showPage(pageIndex);
+    return () => reader.hidePage(pageIndex);
+  }, [reader, pageIndex]);
+
+  const page = reader.pages.get(pageIndex);
+  const image = useMemo(
+    () => (page && page.height > 0 ? new ImageData(page.pixels, page.width, page.height) : null),
+    [page],
+  );
+
+  function openOriginal(point: Point): void {
+    const cssWidth = Math.min(window.innerWidth, MAX_ORIGINAL_WIDTH);
+    reader.openOriginal(pageIndex, point, Math.round(cssWidth * window.devicePixelRatio));
+  }
+
+  if (reader.failedPages.has(pageIndex)) return <Text c="dimmed">Page {pageIndex + 1} couldn't be shown.</Text>;
+  if (reader.isPageLost(pageIndex)) {
+    return <Text c="dimmed">Page {pageIndex + 1} is blank, probably because the file is damaged.</Text>;
+  }
+  const shape = reader.pageShape(pageIndex);
+  if (shape === 0) return null;
+  return (
+    <div className={classes.drawnPage}>
+      {image ? (
+        <PageCanvas label={`Page ${pageIndex + 1}`} image={image} onTap={openOriginal} />
+      ) : (
+        <div style={{ aspectRatio: 1 / shape }} />
+      )}
+    </div>
+  );
+});
+
+/** Where the top of the window is in the document, or null above it or on a page that isn't drawn. */
+function findPlace(list: HTMLElement, reader: PdfReaderStore): PdfPlace | null {
+  for (const element of list.querySelectorAll<HTMLElement>("[data-index]")) {
+    const { top, bottom, width } = element.getBoundingClientRect();
+    if (top > 0 || bottom <= 0) continue;
+    const pageIndex = Number(element.dataset.index);
+    const page = reader.pages.get(pageIndex);
+    const point = page?.positions.toOriginal({ x: 0, y: (-top * page.width) / width });
+    return point ? { pageIndex, point } : null;
+  }
+  return null;
 }
 
-const Pages = observer(function Pages({ reader }: { reader: PdfReaderStore }) {
-  const { ref, width } = useElementSize();
+const PdfReader = observer(function PdfReader({ reader }: { reader: PdfReaderStore }) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const { ref: sizeRef, width } = useElementSize();
+  const ref = useMergedRef(listRef, sizeRef);
+  const [scrollMargin, setScrollMargin] = useState(0);
+  const placeRef = useRef<PdfPlace | null>(null);
+  const returnedScrollRef = useRef<number | null>(null);
+  const [returningTo, setReturningTo] = useState<PdfPlace | null>(null);
+
+  const virtualizer = useWindowVirtualizer({
+    count: reader.pageCount,
+    estimateSize: (pageIndex) => width * reader.pageShape(pageIndex),
+    overscan: 1,
+    scrollMargin,
+  });
+  // By default, pages above don't push the text down while scrolling up, so the text would jump.
+  virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (page) => page.end <= window.scrollY;
+
+  function layOutAgain(change: () => void): void {
+    const place = placeRef.current;
+    change();
+    virtualizer.measure();
+    if (!place) return;
+    setReturningTo(place);
+    virtualizer.scrollToIndex(place.pageIndex, { align: "start" });
+  }
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (list) setScrollMargin(list.getBoundingClientRect().top + window.scrollY);
+  }, [width]);
 
   useEffect(() => {
     if (width === 0) return;
     const scale = window.devicePixelRatio;
-    reader.setScreen({
-      width: Math.round(width * scale),
-      height: Math.round(window.innerHeight * scale),
-      dpi: Math.round(BASE_DPI * scale),
-    });
+    layOutAgain(() => reader.setScreen({ width: Math.round(width * scale), dpi: Math.round(BASE_DPI * scale) }));
   }, [reader, width]);
 
-  const { result, tapped, isComparing } = reader;
-  const original = result?.original;
-  const originalImage = useMemo(() => original && toImageData(original), [original]);
-  const reflowedImage = useMemo(
-    () => result && new ImageData(result.reflowed.pixels, result.reflowed.width, result.reflowed.height),
-    [result],
-  );
+  useEffect(() => {
+    if (returningTo) return;
+    function rememberPlace(): void {
+      const list = listRef.current;
+      if (!list) return;
+      // The remembered place may be in the middle of the top line. Finding it again would give the line's start,
+      // moving back a little with every settings change.
+      const returnedScroll = returnedScrollRef.current;
+      if (returnedScroll !== null && Math.abs(window.scrollY - returnedScroll) < 2) return;
+      returnedScrollRef.current = null;
+      const isAboveDocument = list.getBoundingClientRect().top > 0;
+      if (isAboveDocument) placeRef.current = null;
+      else placeRef.current = findPlace(list, reader) ?? placeRef.current;
+    }
+    window.addEventListener("scroll", rememberPlace, { passive: true });
+    return () => window.removeEventListener("scroll", rememberPlace);
+  }, [reader, returningTo]);
+
+  const returnPage = returningTo && reader.pages.get(returningTo.pageIndex);
+  useEffect(() => {
+    if (!returningTo || !returnPage) return;
+    let timer: number | undefined;
+    // The virtualizer learns the page's new height after the next frame's layout.
+    const frame = requestAnimationFrame(() => {
+      timer = window.setTimeout(() => {
+        const element = listRef.current?.querySelector(`[data-index="${returningTo.pageIndex}"]`);
+        const point = returnPage.positions.toReflowed(returningTo.point);
+        if (element && point) {
+          const { top, width: shownWidth } = element.getBoundingClientRect();
+          const distanceDown = (point.y * shownWidth) / returnPage.width;
+          virtualizer.scrollToOffset(window.scrollY + top + distanceDown);
+          returnedScrollRef.current = window.scrollY;
+        }
+        setReturningTo(null);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [returningTo, returnPage, virtualizer]);
 
   return (
-    <SimpleGrid cols={isComparing ? 2 : 1}>
-      <div ref={ref}>
-        {reflowedImage && (
-          <PageCanvas
-            label="Reflowed page"
-            image={reflowedImage}
-            highlight={isComparing && tapped ? tapped.reflowed : null}
-            onTap={(point) => reader.tap("reflowed", point)}
-          />
-        )}
+    <Stack className={classes.reader}>
+      <div className={classes.settings}>
+        <Settings
+          settings={reader.settings}
+          onChange={(changes) => layOutAgain(() => reader.changeSettings(changes))}
+        />
       </div>
-      {original && originalImage && (
-        <PageCanvas
-          label="Original page"
-          image={originalImage}
-          highlight={tapped && pointsToPixels(tapped.original, original)}
-          onTap={(point) => reader.tap("original", pixelsToPoints(point, original))}
-        />
-      )}
-    </SimpleGrid>
-  );
-});
-
-const TappedWord = observer(function TappedWord({ reader }: { reader: PdfReaderStore }) {
-  const { tapped } = reader;
-  const tappedText = tapped && (tapped.text || "no text here in the PDF");
-  return <Text role="status">{tappedText ? `Tapped: ${tappedText}` : "Tap a word on either page"}</Text>;
-});
-
-const PdfReader = observer(function PdfReader({ reader }: { reader: PdfReaderStore }) {
-  function turnTo(pageIndex: number): void {
-    reader.goToPage(pageIndex);
-    window.scrollTo({ top: 0 });
-  }
-
-  return (
-    <Stack>
-      <Controls reader={reader} />
-      <Group justify="space-between">
-        <PageTurner pageIndex={reader.pageIndex} pageCount={reader.pageCount} onTurn={turnTo} />
-        {reader.isComparing && <TappedWord reader={reader} />}
-        <Switch
-          label="Compare with original"
-          checked={reader.isComparing}
-          onChange={(event) => reader.setComparing(event.currentTarget.checked)}
-        />
-      </Group>
-      <Pages reader={reader} />
+      <div ref={ref} className={classes.pages} style={{ height: virtualizer.getTotalSize() }}>
+        {width > 0 &&
+          virtualizer.getVirtualItems().map((item) => (
+            <div
+              key={item.key}
+              ref={virtualizer.measureElement}
+              data-index={item.index}
+              className={classes.page}
+              style={{ transform: `translateY(${item.start - scrollMargin}px)` }}
+            >
+              <ReflowedPage reader={reader} pageIndex={item.index} />
+            </div>
+          ))}
+      </div>
+      <OriginalPage reader={reader} />
     </Stack>
   );
 });
@@ -181,20 +258,38 @@ const PdfReader = observer(function PdfReader({ reader }: { reader: PdfReaderSto
 export function PdfArticle({ contents }: { contents: Uint8Array }) {
   const factory = useService(PdfReaderStoreFactory);
   const [reader, setReader] = useState<PdfReaderStore | null>(null);
-  const { run: start } = useReportedAction(async (signal: AbortSignal) => {
-    const created = await factory.create();
-    if (signal.aborted) return;
-    created.open(contents);
-    signal.addEventListener("abort", () => created.close());
-    setReader(created);
-  });
+  const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
-    const controller = new AbortController();
-    start(controller.signal);
-    return () => controller.abort();
-    // `start` is a new function each render.
+    let isClosed = false;
+    let created: PdfReaderStore | undefined;
+
+    async function open(): Promise<void> {
+      try {
+        created = await factory.create(contents);
+      } catch (error) {
+        if (!isClosed) setProblem(describeError(error));
+        return;
+      }
+      if (isClosed) created.close();
+      else setReader(created);
+    }
+
+    void open();
+    return () => {
+      isClosed = true;
+      created?.close();
+      setReader(null);
+      setProblem(null);
+    };
   }, [contents, factory]);
 
+  if (problem !== null) {
+    return (
+      <Alert color="yellow" title="Couldn't show this PDF">
+        {problem}
+      </Alert>
+    );
+  }
   return reader && <PdfReader reader={reader} />;
 }

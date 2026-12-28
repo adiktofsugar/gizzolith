@@ -24,7 +24,7 @@ export class FeedFetcher {
     if (validators.etag) headers["if-none-match"] = validators.etag;
     if (validators.lastModified) headers["if-modified-since"] = validators.lastModified;
 
-    const response = await this.http.get(url, headers);
+    const response = await this.http.get(url, { headers });
     if (response.status === HTTP_NOT_MODIFIED) return null;
     this.assertSuccess(response);
     return this.readFeed(url, response);

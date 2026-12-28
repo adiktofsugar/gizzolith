@@ -22,8 +22,16 @@ export interface HttpResponse {
   finalUrl: string;
 }
 
+export const DEFAULT_FETCH_TIMEOUT_MS = 30_000;
+
+export interface FetchOptions {
+  headers?: Record<string, string>;
+  /** Covers the whole download. Defaults to `DEFAULT_FETCH_TIMEOUT_MS`. */
+  timeoutMs?: number;
+}
+
 export interface HttpFetcher {
-  get(url: string, headers?: Record<string, string>): Promise<HttpResponse>;
+  get(url: string, options?: FetchOptions): Promise<HttpResponse>;
 }
 
 export interface ExternalOpener {
