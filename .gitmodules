@@ -1,0 +1,4 @@
+[submodule "packages/pdf-references/vendor/document-worker"]
+	path = packages/pdf-references/vendor/document-worker
+	url = https://github.com/zotero/document-worker.git
+	shallow = true

@@ -1,0 +1,41 @@
+{
+  "name": "@feed-reader/pdf-references",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "install-worker": "wireit",
+    "build": "wireit"
+  },
+  "wireit": {
+    "install-worker": {
+      "command": "./install-worker.sh",
+      "files": [
+        "install-worker.sh",
+        "vendor/document-worker/package.json",
+        "vendor/document-worker/package-lock.json",
+        "vendor/document-worker/preview/package.json"
+      ],
+      "output": []
+    },
+    "build": {
+      "command": "npm run build --prefix vendor/document-worker",
+      "dependencies": [
+        "install-worker"
+      ],
+      "files": [
+        "vendor/document-worker/src/**",
+        "vendor/document-worker/scripts/**",
+        "vendor/document-worker/pdf.js/src/**",
+        "vendor/document-worker/pdf.js/external/**",
+        "vendor/document-worker/structured-document-text/src/**",
+        "vendor/document-worker/tsconfig.json",
+        "vendor/document-worker/webpack.config.cjs"
+      ],
+      "output": [
+        "vendor/document-worker/build/**"
+      ]
+    }
+  }
+}
