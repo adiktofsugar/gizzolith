@@ -1,4 +1,4 @@
-import { ContentQueue, FeedStore, LabelingStore, type Library, type Post, PostEditor, PostListStore, PostListStoreFactory } from "@feed-reader/core";
+import { ContentQueue, FeedStore, type Library, type Post, PostEditor, PostListStore, PostListStoreFactory } from "@feed-reader/core";
 import type { Token } from "@needle-di/core";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -23,7 +23,7 @@ const POST: Post = {
 
 describe("PostTable", () => {
   const listPosts = vi.fn();
-  const clearExcitement = vi.fn();
+  const setExcitement = vi.fn();
   const markDone = vi.fn();
   const markNotDone = vi.fn();
   const prioritize = vi.fn();
@@ -32,15 +32,14 @@ describe("PostTable", () => {
 
   beforeEach(() => {
     listPosts.mockReset();
-    clearExcitement.mockReset();
+    setExcitement.mockReset();
   });
 
   function renderTable(showFeed = true): void {
     const services = new Map<Token<unknown>, unknown>([
       [FeedStore, { revision: 0 }],
       [ContentQueue, { stateOf: (post: Post) => post.content ?? { status: "downloading" }, prioritize, retry }],
-      [LabelingStore, {}],
-      [PostEditor, { clearExcitement, markDone, markNotDone }],
+      [PostEditor, { setExcitement, markDone, markNotDone }],
       [PostListStoreFactory, { create: () => new PostListStore(library) }],
     ]);
     render(
@@ -88,23 +87,23 @@ describe("PostTable", () => {
     await user.click(screen.getByRole("button", { name: "Try again: Gone" }));
     expect(retry).toHaveBeenCalledExactlyOnceWith(posts[2]);
 
-    await user.click(screen.getByRole("button", { name: "Options for New" }));
-    const label = await screen.findByRole("menuitem", { name: "Label" });
-    expect(label).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Raise priority: New" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Lower priority: New" })).toHaveProperty("disabled", true);
   });
 
-  it("offers to clear the label only on a labeled post", async () => {
+  it("moves a post's priority up or down, as far as it goes", async () => {
     const user = userEvent.setup();
-    listPosts.mockResolvedValue([POST, { ...POST, id: 2, title: "Labeled", excitement: "high" }]);
+    listPosts.mockResolvedValue([
+      { ...POST, title: "Top", excitement: "high" },
+      { ...POST, id: 2, title: "Bottom", excitement: "low" },
+    ]);
     renderTable();
-    await user.click(await screen.findByRole("button", { name: "Options for Hello" }));
-    await screen.findByRole("menuitem", { name: "Label" });
-    expect(screen.queryByRole("menuitem", { name: "Clear label" })).toBeNull();
-    await user.keyboard("{Escape}");
+    expect(await screen.findByRole("button", { name: "Raise priority: Top" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Lower priority: Bottom" })).toHaveProperty("disabled", true);
 
-    await user.click(screen.getByRole("button", { name: "Options for Labeled" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Clear label" }));
-    expect(clearExcitement).toHaveBeenCalledWith(2);
+    await user.click(screen.getByRole("button", { name: "Lower priority: Top" }));
+    await user.click(screen.getByRole("button", { name: "Raise priority: Bottom" }));
+    expect(setExcitement.mock.calls).toEqual([[1, "mediocre"], [2, "mediocre"]]);
   });
 
   it("marks a post as done, or brings it back", async () => {

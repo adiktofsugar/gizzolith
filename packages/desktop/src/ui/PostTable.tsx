@@ -6,7 +6,7 @@ import { Link, useLocation } from "react-router";
 import { PostContentState } from "../content/PostContentState.tsx";
 import { DoneButton } from "./DoneButton.tsx";
 import classes from "./PostTable.module.css";
-import { PostTitleMenu } from "./PostTitleMenu.tsx";
+import { PriorityArrows } from "./PriorityArrows.tsx";
 import { ReadProgress } from "./ReadProgress.tsx";
 import { useReportedAction, useService } from "./hooks.ts";
 
@@ -34,7 +34,7 @@ function PostRow({ post, showFeed, showOpened }: PostRowProps) {
         </Anchor>
         {post.readPercent !== null && <ReadProgress percent={post.readPercent} />}
         <DoneButton post={post} size="compact-xs" />
-        <PostTitleMenu post={post} />
+        <PriorityArrows post={post} />
       </Group>
       <Group gap="xs" className={classes.details}>
         {showFeed && (
@@ -50,12 +50,14 @@ function PostRow({ post, showFeed, showOpened }: PostRowProps) {
         <Text size="sm" c="dimmed" component="time" dateTime={new Date(post.date).toISOString()}>
           {dateFormat.format(post.date)}
         </Text>
-        <PostContentState post={post} />
         {showOpened && post.lastOpenedAt !== null && (
           <Text size="sm" c="dimmed">
             Opened {openedFormat.format(post.lastOpenedAt)}
           </Text>
         )}
+        <div className={classes.length}>
+          <PostContentState post={post} />
+        </div>
       </Group>
     </li>
   );

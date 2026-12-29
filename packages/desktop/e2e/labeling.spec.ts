@@ -13,7 +13,7 @@ async function press(page: Page, ...keys: string[]): Promise<void> {
   for (const key of keys) await page.keyboard.press(key);
 }
 
-test("clear the inbox by keyboard, then browse, relabel and unlabel", async ({ page, request }) => {
+test("clear the inbox by keyboard, then browse, reprioritize and unlabel", async ({ page, request }) => {
   await request.get(`${FIXTURE_ORIGIN}/reset`);
   await page.goto("/");
   await page.getByRole("button", { name: "Add feed" }).click();
@@ -37,7 +37,9 @@ test("clear the inbox by keyboard, then browse, relabel and unlabel", async ({ p
     await expect(page.getByText(`2 of ${ESSAY_COUNT}`)).toBeVisible();
   });
 
+  let openedTitle = "";
   await test.step("open a post and come back to the same place", async () => {
+    openedTitle = await heading(page).innerText();
     await heading(page).getByRole("link").click();
     await page.getByRole("link", { name: "Back to posts" }).click();
     await expect(page.getByText(`2 of ${ESSAY_COUNT}`)).toBeVisible();
@@ -63,19 +65,21 @@ test("clear the inbox by keyboard, then browse, relabel and unlabel", async ({ p
     await page.screenshot({ path: test.info().outputPath("clear.png"), fullPage: true });
   });
 
-  const options = page.getByRole("button", { name: `Options for ${firstTitle}`, exact: true });
-  await test.step("relabel from a title's menu", async () => {
+  await test.step("lower a priority one step at a time", async () => {
     await page.getByRole("link", { name: "Priorities" }).click();
-    await options.click();
-    await page.getByRole("menuitem", { name: "Label", exact: true }).click();
-    await expect(page.getByRole("group", { name: "Excitement" })).toBeVisible();
-    await press(page, "a");
+    const lower = { name: `Lower priority: ${firstTitle}`, exact: true };
+    await expect(high.getByRole("button", { name: `Raise priority: ${firstTitle}`, exact: true })).toBeDisabled();
+    await high.getByRole("button", lower).click();
+    await page.getByRole("region", { name: "Mediocre" }).getByRole("button", lower).click();
     await expect(low.getByRole("link", { name: firstTitle, exact: true })).toBeVisible();
+    await expect(low.getByRole("button", lower)).toBeDisabled();
   });
 
   await test.step("clear a label, which puts the post back in the inbox", async () => {
-    await options.click();
+    await low.getByRole("link", { name: firstTitle, exact: true }).click();
+    await page.getByRole("button", { name: `Options for ${firstTitle}`, exact: true }).click();
     await page.getByRole("menuitem", { name: "Clear label" }).click();
+    await page.getByRole("link", { name: "Back to posts" }).click();
     await expect(low.getByText("No posts here.")).toBeVisible();
     await page.getByRole("link", { name: "Inbox" }).click();
     await expect(page.getByRole("heading", { name: "1 post to label" })).toBeVisible();
@@ -106,7 +110,7 @@ test("clear the inbox by keyboard, then browse, relabel and unlabel", async ({ p
   });
 
   await test.step("tag a post while reading, then find it by tag with how much was read", async () => {
-    await page.getByRole("main").getByRole("listitem").first().getByRole("link").first().click();
+    await page.getByRole("main").getByRole("link", { name: openedTitle, exact: true }).click();
     const title = await heading(page).first().innerText();
     await page.getByRole("combobox", { name: "Tags" }).fill("Yard Work");
     await press(page, "Enter");

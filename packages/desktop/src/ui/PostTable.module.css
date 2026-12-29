@@ -14,6 +14,11 @@
   overflow-wrap: anywhere;
 }
 
+.length {
+  flex: none;
+  margin-left: auto;
+}
+
 .progress {
   flex: none;
   width: 5.5rem;

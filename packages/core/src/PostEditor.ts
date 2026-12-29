@@ -1,5 +1,6 @@
 import { inject, injectable } from "@needle-di/core";
 import { FeedStore } from "./FeedStore.ts";
+import type { Excitement } from "./excitement.ts";
 import { Library } from "./Library.ts";
 import { normalizeTags } from "./tags.ts";
 
@@ -13,6 +14,11 @@ export class PostEditor {
 
   async setTags(postId: number, typedTags: string[]): Promise<void> {
     await this.library.setTags(postId, normalizeTags(typedTags));
+    this.feeds.reportPostsChanged();
+  }
+
+  async setExcitement(postId: number, excitement: Excitement): Promise<void> {
+    await this.library.setExcitement(postId, excitement);
     this.feeds.reportPostsChanged();
   }
 

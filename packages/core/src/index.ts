@@ -14,7 +14,7 @@ export { DEFAULT_FETCH_TIMEOUT_MS, type FetchOptions, HttpFetcher } from "./Http
 export { HttpResponse, type HttpResponseDetails } from "./HttpResponse.ts";
 export { type Feed, Library, type Post, type PostDetails, type PostFilter, type TagCount } from "./Library.ts";
 export { type ExtraSession, InboxStore } from "./InboxStore.ts";
-export { type Excitement, EXCITEMENTS } from "./excitement.ts";
+export { type Excitement, EXCITEMENTS, lowerExcitement, raiseExcitement } from "./excitement.ts";
 export { LabelingStore, type ReturnPlace } from "./LabelingStore.ts";
 export { LibrarySnapshots } from "./LibrarySnapshots.ts";
 export { describeError } from "./plain-text.ts";
