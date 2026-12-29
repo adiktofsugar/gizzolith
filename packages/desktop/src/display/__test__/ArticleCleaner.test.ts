@@ -1,11 +1,12 @@
 import { expect, it } from "vitest";
 import { ArticleCleaner } from "../ArticleCleaner.ts";
+import { findFootnote } from "../footnotes.ts";
 
 const POST_URL = "https://blog.example/posts/one";
 
 function clean(html: string): HTMLElement {
   const container = document.createElement("div");
-  container.innerHTML = new ArticleCleaner().clean(html, POST_URL);
+  container.innerHTML = new ArticleCleaner().cleanFeedContent(html, POST_URL);
   return container;
 }
 
@@ -30,9 +31,59 @@ it.each(["#fn:1", `${POST_URL}#fn:1`, `${POST_URL}#fn%3A1`])("keeps the footnote
   expect(cleaned.querySelector("a")!.getAttribute("href")).toBe("#fn:1");
 });
 
-it("raises Substack's footnote numbers", () => {
-  const cleaned = clean(`<p>Text<a class="footnote-anchor" href="#footnote-1">1</a></p>`);
-  expect(cleaned.querySelector("sup > a")?.textContent).toBe("1");
+const FILLER = "<p>Enough text between the reference and its note to look like a post.</p>";
+
+it.each([
+  [
+    "Substack",
+    `<p>Text<a class="footnote-anchor" id="footnote-anchor-1" href="#footnote-1">1</a></p>${FILLER}
+      <div class="footnote" data-component-name="FootnoteToDOM"><a id="footnote-1" href="#footnote-anchor-1"
+      class="footnote-number">1</a><div class="footnote-content"><p>The note.</p></div></div>`,
+  ],
+  [
+    "Wikipedia",
+    `<p>Text<sup id="cite_ref-1" class="reference"><a href="#cite_note-1">[1]</a></sup></p>${FILLER}
+      <ol class="references"><li id="cite_note-1"><span class="mw-cite-backlink"><a href="#cite_ref-1">^</a></span>
+      <span class="reference-text">The note.</span></li></ol>`,
+  ],
+  [
+    "Word",
+    `<p>Text<a href="#_ftn1" name="_ftnref1">[1]</a> and<a href="#_ftn2" name="_ftnref2">[2]</a></p>${FILLER}
+      <p><a href="#_ftnref1" name="_ftn1">[1]</a> The note.</p><p><a href="#_ftnref2" name="_ftn2">[2]</a> Other.</p>`,
+  ],
+  ["unlinked", `<p>Text<sup>1</sup> and<sup>2</sup></p>${FILLER}<hr><p><sup>1</sup> The note.</p><p><sup>2</sup> Other.</p>`],
+  ["a lone plain", `<p>Text<sup><a href="#note">1</a></sup></p>${FILLER}<p id="note">The note.</p>`],
+])("keeps %s footnote findable", (_, html) => {
+  const cleaned = clean(html);
+  document.body.replaceChildren(cleaned);
+  const reference = cleaned.querySelector("sup > a")!;
+  const note = findFootnote(cleaned, reference.getAttribute("href")!);
+  expect(note?.marker).toBe("1");
+  expect(note?.html.replace(/<[^>]+>/g, "").trim()).toBe("The note.");
+});
+
+it("keeps links to sections working", () => {
+  const cleaned = clean(`<p><a href="#later">Skip ahead</a></p>${FILLER}<h2 id="later">Later</h2>${FILLER}`);
+  expect(cleaned.querySelector("a")!.getAttribute("href")).toBe("#later");
+  expect(cleaned.querySelector("#later")?.textContent).toBe("Later");
+});
+
+it("keeps links and emphasis in headings", () => {
+  const cleaned = clean(`${FILLER}<h2><a href="/two">A <em>good</em> read</a></h2>${FILLER}`);
+  expect(cleaned.querySelector("h2")?.innerHTML).toBe(`<a href="https://blog.example/two">A <em>good</em> read</a>`);
+});
+
+it("keeps parts of a feed's post that would be clutter on a web page", () => {
+  const cleaned = clean(`<h1>Opening</h1>${FILLER}<div class="sidebar"><p>Share this</p></div><p>3 min read</p>`);
+  for (const text of ["Opening", "Share this", "3 min read"]) expect(cleaned.textContent).toContain(text);
+});
+
+it("picks the article out of a page, resolving links against its base address", () => {
+  const page = `<html><head><base href="/archive/"><title>One</title></head><body><nav><a href="/">Menu</a></nav>
+    <article><h1>One</h1>${FILLER.repeat(10)}<p><a href="two">Next</a></p></article></body></html>`;
+  const article = new ArticleCleaner().extractArticle(page, POST_URL);
+  expect(article).toContain("https://blog.example/archive/two");
+  expect(article).not.toContain("Menu");
 });
 
 it("replaces an embed with a link to it", () => {

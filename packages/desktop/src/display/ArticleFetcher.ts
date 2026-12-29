@@ -1,11 +1,9 @@
 import { HttpFetcher, type HttpResponse } from "@feed-reader/core";
-import { Readability } from "@mozilla/readability";
 import { inject, injectable } from "@needle-di/core";
 
 export type FetchedArticle =
   | { kind: "pdf"; contents: Uint8Array }
-  /** `html` is null when no article could be picked out of the page. */
-  | { kind: "html"; html: string | null; url: string };
+  | { kind: "html"; page: string; url: string };
 
 const PDF_SIGNATURE = "%PDF-";
 
@@ -23,16 +21,6 @@ export class ArticleFetcher {
     const response = await this.http.get(url, { timeoutMs });
     response.assertSuccess();
     if (isPdf(response)) return { kind: "pdf", contents: response.body };
-    return { kind: "html", html: this.extract(response), url: response.finalUrl };
-  }
-
-  private extract(response: HttpResponse): string | null {
-    const page = new DOMParser().parseFromString(response.text(), "text/html");
-    // Readability resolves links against the document, whose address would otherwise be this app's.
-    const existingBase = page.querySelector("base[href]");
-    const base = existingBase ?? page.createElement("base");
-    base.setAttribute("href", new URL(existingBase?.getAttribute("href") ?? "", response.finalUrl).href);
-    page.head.prepend(base);
-    return new Readability(page).parse()?.content ?? null;
+    return { kind: "html", page: response.text(), url: response.finalUrl };
   }
 }

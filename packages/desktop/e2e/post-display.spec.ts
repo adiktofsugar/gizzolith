@@ -24,12 +24,27 @@ test("read a post natively", async ({ page, context }) => {
   await expect(article.getByRole("img", { name: "A leaf" })).toHaveJSProperty("naturalWidth", 40);
   await expect(page).toHaveTitle("Feeds");
 
-  await article.getByRole("link", { name: "1" }).click();
-  await expect(article.getByText("The footnote.")).toBeInViewport();
-
   const newTab = context.waitForEvent("page");
   await article.getByRole("link", { name: "a link" }).click();
   expect((await newTab).url()).toBe(`${FIXTURE_ORIGIN}/posts/elsewhere`);
+});
+
+test("read a footnote without losing the place", async ({ page }) => {
+  await openPost(page, "Full essay");
+  const article = page.getByRole("article");
+  const reference = article.getByRole("link", { name: "1" });
+  const drawer = page.getByRole("dialog", { name: "Footnote 1" });
+
+  await reference.click();
+  await expect(drawer.getByText("The footnote.")).toBeInViewport();
+  await expect(reference).toBeInViewport();
+  await expect(article.getByText("The footnote.")).not.toBeInViewport();
+  const drawerHeight = (await drawer.boundingBox())!.height;
+  expect(drawerHeight).toBeLessThan(200);
+
+  await page.mouse.click(5, 5);
+  await expect(drawer).toBeHidden();
+  await expect(reference).toBeInViewport();
 });
 
 test("fetch the article when the feed only teases it", async ({ page }) => {

@@ -54,7 +54,7 @@ export class DisplayStore {
         this.content = fetched;
         return;
       }
-      const html = fetched.html && this.cleaner.clean(fetched.html, fetched.url);
+      const html = this.cleaner.extractArticle(fetched.page, fetched.url);
       if (html && this.isLongerThanShown(html)) this.content = { kind: "html", html };
       else this.fetchProblem = "The page had nothing more to show";
     });
@@ -65,7 +65,7 @@ export class DisplayStore {
       const post = await this.library.findPost(feedId, postId);
       if (!post) return;
       const body = await this.bodies.find(post.feedUrl, post.guid);
-      const html = body && this.cleaner.clean(body, post.url ?? post.feedUrl);
+      const html = body && this.cleaner.cleanFeedContent(body, post.url ?? post.feedUrl);
       runInAction(() => {
         this.post = post;
         if (html) this.content = { kind: "html", html };
