@@ -25,8 +25,8 @@ const DEFAULT_LIMITS: ContentLimits = {
   largeTotalBytes: 3000 * MEGABYTE,
 };
 
-/** What was found at a post's own address. The HTML is empty when there was no article. */
-export type SiteContent = { kind: "html"; html: string } | { kind: "pdf"; contents: Uint8Array };
+/** One version of a post. The HTML is empty when it has nothing to show. */
+export type ContentBody = { kind: "html"; html: string } | { kind: "pdf"; contents: Uint8Array };
 
 type ContentFile = typeof contentFile.$inferSelect;
 
@@ -73,7 +73,7 @@ export class ContentCache {
     return this.readText(key, "feed.html");
   }
 
-  async saveSiteContent(key: ContentKey, content: SiteContent): Promise<void> {
+  async saveSiteContent(key: ContentKey, content: ContentBody): Promise<void> {
     const now = this.clock.now();
     if (content.kind === "pdf") {
       await this.saveFile(key, "site.pdf", content.contents, now);
@@ -85,7 +85,7 @@ export class ContentCache {
   }
 
   /** Returns null when it was never saved, or has been removed to save space. */
-  async findSiteContent(key: ContentKey): Promise<SiteContent | null> {
+  async findSiteContent(key: ContentKey): Promise<ContentBody | null> {
     const html = await this.readText(key, "site.html");
     if (html !== null) return { kind: "html", html };
     const contents = await this.files.read(key, "site.pdf");

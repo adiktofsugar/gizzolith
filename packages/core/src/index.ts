@@ -1,6 +1,13 @@
 export { App } from "./App.ts";
-export { ContentCache } from "./ContentCache.ts";
+export { ArticleFetcher } from "./ArticleFetcher.ts";
+export { type ContentBody, ContentCache } from "./ContentCache.ts";
 export { type ContentFileName, ContentFiles, type ContentKey } from "./ContentFiles.ts";
+export { ContentQueue } from "./ContentQueue.ts";
+export { ContentReader } from "./ContentReader.ts";
+export { MainContent, type PostSource } from "./MainContent.ts";
+export { type ContentSource, type ContentState, type SavedContent } from "./post-content.ts";
+export { mobxFlow } from "./mobx-flow.ts";
+export { findWords } from "./word-count.ts";
 export { CacheDatabase, Database, LibraryDatabase, type SqlRow, type SqlStatement, type SqlValue } from "./Database.ts";
 export { FeedStore, type RefreshProgress } from "./FeedStore.ts";
 export { DEFAULT_FETCH_TIMEOUT_MS, type FetchOptions, HttpFetcher } from "./HttpFetcher.ts";

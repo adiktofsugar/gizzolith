@@ -27,8 +27,13 @@ describe("InboxStore", () => {
     const ancient = samplePost("Ancient", { publishedAt: clock.time - 200 * DAY_MS });
     const posts = [...recent, older, ancient];
     await library.saveFetchedFeed(feed.id, sampleFeed("Alpha", posts), { etag: null, lastModified: null });
+    for (const post of await library.listPosts({}, 100)) await makeReady(post.id);
     await inbox.load();
   });
+
+  async function makeReady(postId: number): Promise<void> {
+    await library.saveReadyContent(postId, { source: "feed", wordCount: 5, isChosen: false });
+  }
 
   async function labelInbox(): Promise<void> {
     for (const post of inbox.posts) await library.setExcitement(post.id, "high");
@@ -59,6 +64,28 @@ describe("InboxStore", () => {
     await inbox.load();
     expect(inbox.posts).toHaveLength(9);
     expect(inbox.posts[0]?.title).toBe("Recent 1");
+  });
+
+  it("leaves out posts without content, and picks them up once they're ready", async () => {
+    const [pending, failed] = inbox.posts;
+    await library.forgetContent(pending!.id);
+    await library.saveContentFailure(failed!.id, { problem: "Gone", choice: null, isWorthRetrying: false }, false);
+    await inbox.load();
+    expect(inbox.posts[0]?.title).toBe("Recent 2");
+    expect([inbox.pendingCount, inbox.failedCount]).toEqual([1, 1]);
+
+    await makeReady(pending!.id);
+    await inbox.load();
+    expect(inbox.posts[0]?.title).toBe("Recent 0");
+    expect(inbox.pendingCount).toBe(0);
+  });
+
+  it("doesn't wait for more posts once enough are labeled for today", async () => {
+    const [last] = await library.listPosts({ text: "Recent 11" }, 1);
+    await library.forgetContent(last!.id);
+    await labelInbox();
+    expect(inbox.pendingCount).toBe(0);
+    expect(inbox.extraSessions.find(({ source }) => source === "week")?.posts).toHaveLength(1);
   });
 
   it("offers more once clear, by age and at random", async () => {

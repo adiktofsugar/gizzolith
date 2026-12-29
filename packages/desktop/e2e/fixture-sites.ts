@@ -73,6 +73,7 @@ function essaysFeed(): string {
 
 let gardenRequests = 0;
 let unreliableRequests = 0;
+let isOffline = false;
 
 const pages: Record<string, () => string | Uint8Array> = {
   "/essays/feed": essaysFeed,
@@ -103,14 +104,25 @@ const server = createServer((request, response) => {
   const path = request.url ?? "/";
   if (path === "/reset") {
     gardenRequests = 0;
+    unreliableRequests = 0;
+    isOffline = false;
     response.end();
     return;
   }
+  if (path === "/go-offline") {
+    isOffline = true;
+    response.end();
+    return;
+  }
+  if (isOffline) {
+    request.socket.destroy();
+    return;
+  }
   if (path === "/essays/unreliable") {
-    // Hangs up, then never answers, then works.
-    const turn = unreliableRequests++ % 3;
-    if (turn === 0) request.socket.destroy();
-    if (turn === 2) response.end(pages["/essays/teaser"]!());
+    // Hangs up the first time, then works.
+    unreliableRequests += 1;
+    if (unreliableRequests === 1) request.socket.destroy();
+    else response.end(pages["/essays/teaser"]!());
     return;
   }
   const page = pages[path];

@@ -49,60 +49,68 @@ test("read a footnote without losing the place", async ({ page }) => {
   await expect(reference).toBeInViewport();
 });
 
-test("switch between the feed's version and the web page's", async ({ page }) => {
+test("read the web page when the feed only has a teaser, or switch to the feed's version", async ({ page }) => {
   await openPost(page, "Teaser");
   const article = page.getByRole("article").first();
-  await expect(article).toContainText("Read more");
-  await page.getByRole("button", { name: "Show site version" }).click();
   await expect(article).toContainText("The rest of the story.");
   await expect(page.getByText("Site menu")).toBeHidden();
 
-  await page.screenshot({ path: test.info().outputPath("site-version.png") });
-
-  await page.getByRole("switch", { name: "Site version" }).click();
+  const options = page.getByRole("button", { name: "Options for Teaser" });
+  const useFeed = page.getByRole("menuitem", { name: "Use feed content" });
+  const useSite = page.getByRole("menuitem", { name: "Use site content" });
+  await options.click();
+  await expect(useSite).toBeDisabled();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: test.info().outputPath("menu.png") });
+  await useFeed.click();
   await expect(article).toContainText("Read more");
+
+  await page.reload();
+  await expect(article).toContainText("Read more");
+  await options.click();
+  await expect(useFeed).toBeDisabled();
+  await page.getByRole("menuitem", { name: "Recalculate content" }).click();
+  await expect(article).toContainText("The rest of the story.");
 });
 
 test("go straight to the web page when the feed has no content", async ({ page }) => {
   await openPost(page, "Bare link");
   await expect(page.getByRole("article").first()).toContainText("The rest of the story.");
-  await expect(page.getByRole("switch")).toHaveCount(0);
+  await page.getByRole("button", { name: "Options for Bare link" }).click();
+  await expect(page.getByRole("menuitem", { name: "Use feed content" })).toBeDisabled();
 });
 
-test("hide the switch when the web page has the same content", async ({ page }) => {
-  const fetched = page.waitForResponse((response) => (response.request().postData() ?? "").includes("/posts/full"));
-  await openPost(page, "Full essay");
-  await fetched;
-  await expect(page.getByRole("article").first()).toContainText("It begins");
-  await expect(page.getByRole("switch")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Show site version" })).toBeHidden();
-});
-
-test("say why an article couldn't be fetched, and retry with another timeout", async ({ page }) => {
-  await openPost(page, "Unreliable");
-  const problemButton = page.getByRole("button", { name: "Couldn't load the site version" });
-  await expect(problemButton).toBeVisible();
-  await expect(page.getByRole("alert")).toBeHidden();
-  await problemButton.click();
-  const problem = page.getByRole("alert");
-  await expect(problem).toContainText("other side closed");
-
-  const timeout = problem.getByLabel("Timeout (seconds)");
-  await expect(timeout).toHaveValue("30");
-  await timeout.fill("1");
-  await problem.getByRole("button", { name: "Retry" }).click();
-  await expect(problem).toContainText("The site took too long to answer");
-
-  await timeout.fill("20");
-  await timeout.press("Enter");
-  await expect(page.getByRole("article").first()).toContainText("The rest of the story.");
-  await expect(problem).toBeHidden();
-});
-
-test("say why a PDF can't be shown", async ({ page }) => {
+test("say why a post can't be shown, which its feed's version can replace", async ({ page }) => {
   await openPost(page, "Damaged paper");
-  const problem = page.getByRole("alert").filter({ hasText: "Couldn't show this PDF" });
+  const problem = page.getByRole("alert").filter({ hasText: "Couldn't get this post's content" });
   await expect(problem).toContainText("The file is damaged or incomplete");
+  await page.screenshot({ path: test.info().outputPath("problem.png") });
+  await problem.getByRole("button", { name: "Try again" }).click();
+  await expect(problem).toContainText("The file is damaged or incomplete");
+
+  await page.getByRole("button", { name: "Options for Damaged paper" }).click();
+  await page.getByRole("menuitem", { name: "Use feed content" }).click();
+  await expect(page.getByRole("article").first()).toContainText("A paper");
+  await page.getByRole("button", { name: "Options for Damaged paper" }).click();
+  await page.getByRole("menuitem", { name: "Recalculate content" }).click();
+  await expect(problem).toBeVisible();
+});
+
+test("read an article and a PDF while their site is down", async ({ page, request }) => {
+  await openPost(page, "Teaser");
+  await expect(page.getByRole("article").first()).toBeVisible();
+  await openPost(page, "Paper");
+  await expect(page.getByRole("img", { name: "Page 1", exact: true })).toBeVisible();
+
+  await request.get(`${FIXTURE_ORIGIN}/go-offline`);
+  try {
+    await openPost(page, "Teaser");
+    await expect(page.getByRole("article").first()).toContainText("The rest of the story.");
+    await openPost(page, "Paper");
+    await expect(page.getByRole("img", { name: "Page 1", exact: true })).toBeVisible();
+  } finally {
+    await request.get(`${FIXTURE_ORIGIN}/reset`);
+  }
 });
 
 test("scroll through a PDF, and open the original of a tapped word", async ({ page }) => {
@@ -137,7 +145,6 @@ test("scroll through a PDF, and open the original of a tapped word", async ({ pa
 
 test("read a footnote in a PDF, and see it on the original page", async ({ page }) => {
   await openPost(page, "Annotated paper");
-  await expect(page.getByRole("switch", { name: "Site version" })).toBeChecked();
   const marker = page.getByRole("button", { name: "Footnote 1" });
   await expect(marker).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("marker.png") });

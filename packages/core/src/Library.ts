@@ -2,10 +2,12 @@ import { inject, injectable } from "@needle-di/core";
 import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, or, type SQL, sql } from "drizzle-orm";
 import { Clock } from "./Clock.ts";
 import { LibraryDatabase } from "./Database.ts";
+import type { ContentKey } from "./ContentFiles.ts";
 import type { ParsedFeed, ParsedPost } from "./FeedParser.ts";
 import type { Excitement } from "./excitement.ts";
 import { event, feed, post, postContent, postDone, postLabel, postProgress, postTag } from "./library-schema.ts";
 import type { FeedSubscription } from "./opml.ts";
+import type { ContentSource, ContentStatus, SavedContent } from "./post-content.ts";
 
 export interface Feed {
   id: number;
@@ -33,6 +35,31 @@ export interface Post {
   doneAt: number | null;
   /** How much of the post has been read, out of 100. Null until some has. */
   readPercent: number | null;
+  /** Null until its main content has been prepared. */
+  content: SavedContent | null;
+}
+
+/** A post whose main content is still to be decided, or has to be again. */
+export interface UnpreparedPost extends ContentKey {
+  id: number;
+  url: string | null;
+  /** Whether there's earlier content to read meanwhile. */
+  isReady: boolean;
+}
+
+export interface ReadyContent {
+  source: ContentSource;
+  wordCount: number;
+  /** Whether the reader picked the source. */
+  isChosen: boolean;
+}
+
+export interface ContentFailure {
+  problem: string;
+  /** The source the reader picked, if any. */
+  choice: ContentSource | null;
+  /** Whether trying again later may well work, as when offline. */
+  isWorthRetrying: boolean;
 }
 
 export interface TagCount {
@@ -57,6 +84,7 @@ export interface PostFilter {
   before?: number;
   /** Leaves out posts marked as done. */
   unfinished?: boolean;
+  contentStatus?: ContentStatus;
   /** Lists reading history instead: opened posts, latest first, including those of removed feeds. */
   opened?: boolean;
 }
@@ -65,6 +93,8 @@ export interface FeedValidators {
   etag: string | null;
   lastModified: string | null;
 }
+
+const MAX_FAILURES = 3;
 
 /** What a feed is called: the custom name if there is one, otherwise its own title. */
 const feedTitle = sql<string>`coalesce(${feed.customTitle}, ${feed.title})`;
@@ -85,6 +115,13 @@ const lastOpenedAt = sql<number | null>`(
   select max(${event.occurredAt}) from ${event} where ${event.postId} = ${post.id} and ${event.kind} = 'opened'
 )`;
 
+const contentColumns = {
+  status: postContent.status,
+  source: postContent.source,
+  wordCount: postContent.wordCount,
+  problem: postContent.problem,
+};
+
 const postColumns = {
   id: post.id,
   feedId: post.feedId,
@@ -97,6 +134,7 @@ const postColumns = {
   lastOpenedAt,
   doneAt: postDone.doneAt,
   readPercent: postProgress.percent,
+  content: contentColumns,
 };
 
 function containsWord(word: string): SQL {
@@ -109,8 +147,12 @@ function hasTag(name: string): SQL {
   return sql`exists (select 1 from ${postTag} where ${postTag.postId} = ${post.id} and ${postTag.name} = ${name})`;
 }
 
+function hasContentStatus(status: ContentStatus): SQL {
+  return status === "pending" ? isNull(postContent.postId) : eq(postContent.status, status);
+}
+
 function matchesFilter(filter: PostFilter): SQL | undefined {
-  const { text = "", feedId, excitement, tag, unlabeled, since, before, unfinished, opened } = filter;
+  const { text = "", feedId, excitement, tag, unlabeled, since, before, unfinished, contentStatus, opened } = filter;
   const words = text.split(/\s+/).filter(Boolean);
   // `and` leaves out conditions that are undefined.
   return and(
@@ -120,6 +162,7 @@ function matchesFilter(filter: PostFilter): SQL | undefined {
     tag === undefined ? undefined : hasTag(tag),
     unlabeled ? isNull(postLabel.postId) : undefined,
     unfinished ? isNull(postDone.postId) : undefined,
+    contentStatus && hasContentStatus(contentStatus),
     since === undefined ? undefined : gte(post.sortAt, since),
     before === undefined ? undefined : lt(post.sortAt, before),
     ...words.map(containsWord),
@@ -195,6 +238,10 @@ export class Library {
     return this.selectPosts(filter).orderBy(sql`random()`).limit(limit);
   }
 
+  async countPosts(filter: PostFilter): Promise<number> {
+    return this.database.orm.$count(this.selectPosts(filter).as("matching"));
+  }
+
   /** Includes posts of removed feeds, so a saved link keeps working. */
   async findPost(feedId: number, postId: number): Promise<PostDetails | null> {
     const found = await this.database.orm
@@ -204,6 +251,7 @@ export class Library {
       .leftJoin(postLabel, eq(postLabel.postId, post.id))
       .leftJoin(postDone, eq(postDone.postId, post.id))
       .leftJoin(postProgress, eq(postProgress.postId, post.id))
+      .leftJoin(postContent, eq(postContent.postId, post.id))
       .where(and(eq(post.id, postId), eq(post.feedId, feedId)))
       .get();
     if (!found) return null;
@@ -226,6 +274,76 @@ export class Library {
       .update(postContent)
       .set({ isOutdated: true, failures: 0 })
       .where(inArray(postContent.postId, editedPosts));
+  }
+
+  /** Newest first. Leaves out posts that keep failing, which only the reader can ask to try again. */
+  async listUnprepared(retryFailed: boolean): Promise<UnpreparedPost[]> {
+    const hasFailed = eq(postContent.status, "failed");
+    const needsPreparing = or(isNull(postContent.postId), postContent.isOutdated, retryFailed ? hasFailed : undefined);
+    const isWorthTrying = or(isNull(postContent.postId), lt(postContent.failures, MAX_FAILURES));
+    // The reading history still lists posts of removed feeds.
+    const isListed = or(isNull(feed.removedAt), isNotNull(lastOpenedAt));
+    const rows = await this.database.orm
+      .select({ id: post.id, guid: post.guid, url: post.url, feedUrl: feed.url, status: postContent.status })
+      .from(post)
+      .innerJoin(feed, eq(feed.id, post.feedId))
+      .leftJoin(postContent, eq(postContent.postId, post.id))
+      .where(and(isListed, needsPreparing, isWorthTrying))
+      .orderBy(desc(post.sortAt), desc(post.id));
+    return rows.map(({ status, ...unprepared }) => ({ ...unprepared, isReady: status === "ready" }));
+  }
+
+  async findChosenSource(postId: number): Promise<ContentSource | null> {
+    const chosen = await this.database.orm
+      .select({ source: postContent.source })
+      .from(postContent)
+      .where(and(eq(postContent.postId, postId), postContent.isChosen))
+      .get();
+    return chosen?.source ?? null;
+  }
+
+  async saveReadyContent(postId: number, ready: ReadyContent): Promise<SavedContent> {
+    const saved = { ...ready, status: "ready", problem: null, failures: 0, isOutdated: false } as const;
+    return this.database.orm
+      .insert(postContent)
+      .values({ postId, ...saved })
+      .onConflictDoUpdate({ target: postContent.postId, set: saved })
+      .returning(contentColumns)
+      .get();
+  }
+
+  /** Returns what's saved afterwards, which is still the earlier content if that was to be kept. */
+  async saveContentFailure(postId: number, failure: ContentFailure, keepsReady: boolean): Promise<SavedContent> {
+    const { problem, choice, isWorthRetrying } = failure;
+    const added = isWorthRetrying ? 0 : 1;
+    const failures = sql`${postContent.failures} + ${added}`;
+    if (keepsReady) {
+      const kept = await this.database.orm
+        .update(postContent)
+        .set({ failures })
+        .where(and(eq(postContent.postId, postId), eq(postContent.status, "ready")))
+        .returning(contentColumns);
+      if (kept[0]) return kept[0];
+    }
+    const failed = { status: "failed", problem, source: choice, isChosen: choice !== null, wordCount: null } as const;
+    return this.database.orm
+      .insert(postContent)
+      .values({ postId, ...failed, failures: added })
+      .onConflictDoUpdate({ target: postContent.postId, set: { ...failed, failures, isOutdated: false } })
+      .returning(contentColumns)
+      .get();
+  }
+
+  async forgetContent(postId: number): Promise<void> {
+    await this.database.orm.delete(postContent).where(eq(postContent.postId, postId));
+  }
+
+  async listDonePosts(): Promise<ContentKey[]> {
+    return this.database.orm
+      .select({ feedUrl: feed.url, guid: post.guid })
+      .from(postDone)
+      .innerJoin(post, eq(post.id, postDone.postId))
+      .innerJoin(feed, eq(feed.id, post.feedId));
   }
 
   async recordOpened(postId: number): Promise<void> {
@@ -306,6 +424,7 @@ export class Library {
       .leftJoin(postLabel, eq(postLabel.postId, post.id))
       .leftJoin(postDone, eq(postDone.postId, post.id))
       .leftJoin(postProgress, eq(postProgress.postId, post.id))
+      .leftJoin(postContent, eq(postContent.postId, post.id))
       .where(matchesFilter(filter));
   }
 

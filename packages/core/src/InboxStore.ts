@@ -3,7 +3,8 @@ import { observable, observableRef, runInAction } from "mobx";
 import { Clock } from "./Clock.ts";
 import { Library, type Post, type PostFilter } from "./Library.ts";
 
-const TO_LABEL: PostFilter = { unlabeled: true, unfinished: true };
+const UNSORTED: PostFilter = { unlabeled: true, unfinished: true };
+const TO_LABEL: PostFilter = { ...UNSORTED, contentStatus: "ready" };
 const DAILY_LIMIT = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -18,6 +19,10 @@ export class InboxStore {
   @observableRef accessor posts: Post[] = [];
   /** Only filled once the inbox is clear, and only with sessions that have posts. */
   @observableRef accessor extraSessions: ExtraSession[] = [];
+  /** Recent posts that will need a label once their content is ready. */
+  @observable accessor pendingCount = 0;
+  /** Recent posts that can't be labeled because their content couldn't be had. */
+  @observable accessor failedCount = 0;
   @observable accessor isLoaded = false;
 
   private latestRequest = 0;
@@ -29,24 +34,31 @@ export class InboxStore {
 
   async load(): Promise<void> {
     const request = ++this.latestRequest;
-    const posts = await this.findInbox();
+    const recent = { ...UNSORTED, since: this.daysAgo(7) };
+    const [remaining, pendingCount, failedCount] = await Promise.all([
+      this.countRemainingToday(),
+      this.library.countPosts({ ...recent, contentStatus: "pending" }),
+      this.library.countPosts({ ...recent, contentStatus: "failed" }),
+    ]);
+    const posts = remaining > 0 ? await this.library.listPosts({ ...recent, ...TO_LABEL }, remaining) : [];
     const extraSessions = posts.length === 0 ? await this.findExtraSessions() : [];
 
     if (request !== this.latestRequest) return;
     runInAction(() => {
       this.posts = posts;
       this.extraSessions = extraSessions;
+      // Once enough posts are labeled for today, the rest can wait.
+      this.pendingCount = remaining > 0 ? pendingCount : 0;
+      this.failedCount = failedCount;
       this.isLoaded = true;
     });
   }
 
-  private async findInbox(): Promise<Post[]> {
+  private async countRemainingToday(): Promise<number> {
     const startOfToday = new Date(this.clock.now()).setHours(0, 0, 0, 0);
     const sortedToday = await this.library.countSortedSince(startOfToday);
     // Without this, each post dealt with would let another in and the inbox would never clear.
-    const remaining = DAILY_LIMIT - sortedToday;
-    if (remaining <= 0) return [];
-    return this.library.listPosts({ ...TO_LABEL, since: this.daysAgo(7) }, remaining);
+    return DAILY_LIMIT - sortedToday;
   }
 
   private async findExtraSessions(): Promise<ExtraSession[]> {

@@ -1,4 +1,4 @@
-import { FeedStore, LabelingStore, type Library, type Post, PostEditor, PostListStore, PostListStoreFactory } from "@feed-reader/core";
+import { ContentQueue, FeedStore, LabelingStore, type Library, type Post, PostEditor, PostListStore, PostListStoreFactory } from "@feed-reader/core";
 import type { Token } from "@needle-di/core";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -18,6 +18,7 @@ const POST: Post = {
   lastOpenedAt: null,
   doneAt: null,
   readPercent: null,
+  content: { status: "ready", source: "feed", wordCount: 1, problem: null },
 };
 
 describe("PostTable", () => {
@@ -25,6 +26,8 @@ describe("PostTable", () => {
   const clearExcitement = vi.fn();
   const markDone = vi.fn();
   const markNotDone = vi.fn();
+  const prioritize = vi.fn();
+  const retry = vi.fn();
   const library = { listPosts } as unknown as Library;
 
   beforeEach(() => {
@@ -35,6 +38,7 @@ describe("PostTable", () => {
   function renderTable(showFeed = true): void {
     const services = new Map<Token<unknown>, unknown>([
       [FeedStore, { revision: 0 }],
+      [ContentQueue, { stateOf: (post: Post) => post.content ?? { status: "downloading" }, prioritize, retry }],
       [LabelingStore, {}],
       [PostEditor, { clearExcitement, markDone, markNotDone }],
       [PostListStoreFactory, { create: () => new PostListStore(library) }],
@@ -65,6 +69,28 @@ describe("PostTable", () => {
     const [unread, started] = await screen.findAllByRole("listitem");
     expect(within(unread!).queryByText(/% read/)).toBeNull();
     expect(within(started!).getByText("40% read")).toBeTruthy();
+  });
+
+  it("says how long a post is, or how far getting it is, with a way to try again", async () => {
+    const user = userEvent.setup();
+    const failed = { status: "failed", source: null, wordCount: null, problem: "The site answered with HTTP 403" } as const;
+    const posts = [POST, { ...POST, id: 2, title: "New", content: null }, { ...POST, id: 3, title: "Gone", content: failed }];
+    listPosts.mockResolvedValue(posts);
+    renderTable();
+    const rows = await screen.findAllByRole("listitem");
+    expect(within(rows[0]!).getByText("1 word")).toBeTruthy();
+    expect(within(rows[1]!).getByText("Downloading")).toBeTruthy();
+    expect(within(rows[2]!).getByText("Failed")).toBeTruthy();
+    expect(prioritize).toHaveBeenLastCalledWith(posts);
+
+    await user.click(screen.getByRole("button", { name: "Why it failed: Gone" }));
+    expect(await screen.findByText("The site answered with HTTP 403")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Try again: Gone" }));
+    expect(retry).toHaveBeenCalledExactlyOnceWith(posts[2]);
+
+    await user.click(screen.getByRole("button", { name: "Options for New" }));
+    const label = await screen.findByRole("menuitem", { name: "Label" });
+    expect(label).toHaveProperty("disabled", true);
   });
 
   it("offers to clear the label only on a labeled post", async () => {

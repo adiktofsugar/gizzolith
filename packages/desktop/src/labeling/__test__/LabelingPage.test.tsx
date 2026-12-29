@@ -1,4 +1,4 @@
-import { LabelingStore, type Library, type Post } from "@feed-reader/core";
+import { ContentQueue, LabelingStore, type Library, type Post } from "@feed-reader/core";
 import type { Token } from "@needle-di/core";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -8,7 +8,7 @@ import { LabelingPage } from "../LabelingPage.tsx";
 
 function createPost(id: number): Post {
   const post = { id, feedId: 1, feedTitle: "Alpha", url: null, title: `Post ${id}`, author: null, date: 0 };
-  return { ...post, excitement: null, lastOpenedAt: null, doneAt: null, readPercent: null };
+  return { ...post, excitement: null, lastOpenedAt: null, doneAt: null, readPercent: null, content: null };
 }
 
 describe("LabelingPage", () => {
@@ -19,7 +19,10 @@ describe("LabelingPage", () => {
     setExcitement.mockReset();
     const store = new LabelingStore({ setExcitement } as unknown as Library);
     store.start([1, 2, 3, 4].map(createPost), { address: "/" });
-    const services = new Map<Token<unknown>, unknown>([[LabelingStore, store]]);
+    const services = new Map<Token<unknown>, unknown>([
+      [LabelingStore, store],
+      [ContentQueue, { stateOf: (post: Post) => ({ status: "ready", wordCount: post.id * 1234 }) }],
+    ]);
     render(
       <MockServiceProvider services={services} path="/label">
         <LabelingPage />
@@ -35,6 +38,12 @@ describe("LabelingPage", () => {
     await user.keyboard("{ArrowRight}");
     await screen.findByRole("heading", { name: "Post 4" });
     expect(setExcitement.mock.calls).toEqual([[1, "high"], [2, "low"], [3, "mediocre"]]);
+  });
+
+  it("says roughly how long each post is", async () => {
+    expect(screen.getByText("About 1,200 words")).toBeTruthy();
+    await user.keyboard("w");
+    expect(await screen.findByText("About 2,500 words")).toBeTruthy();
   });
 
   it("labels one post when a key is held down", async () => {

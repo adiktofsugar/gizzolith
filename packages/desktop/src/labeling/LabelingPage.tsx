@@ -1,8 +1,9 @@
-import { type Excitement, LabelingStore, type Post } from "@feed-reader/core";
+import { ContentQueue, type Excitement, LabelingStore, type Post } from "@feed-reader/core";
 import { Anchor, Container, Group, Kbd, Progress, Text, Title } from "@mantine/core";
 import { type HotkeyItem, useHotkeys } from "@mantine/hooks";
 import { observer } from "mobx-react-lite";
 import { Link, Navigate } from "react-router";
+import { describeWordCount } from "../content/word-count-text.ts";
 import { useReportedAction, useService } from "../ui/hooks.ts";
 import { ExcitementChoices } from "./ExcitementChoices.tsx";
 import classes from "./labeling.module.css";
@@ -34,7 +35,9 @@ function useLabelingKeys(store: LabelingStore): void {
   ]);
 }
 
-function PostCard({ post }: { post: Post }) {
+const PostCard = observer(function PostCard({ post }: { post: Post }) {
+  const queue = useService(ContentQueue);
+  const { wordCount } = queue.stateOf(post);
   return (
     <div className={classes.post}>
       <Title order={1} className={classes.title}>
@@ -55,9 +58,10 @@ function PostCard({ post }: { post: Post }) {
           {dateFormat.format(post.date)}
         </Text>
       </Group>
+      {wordCount !== null && <Text fw={600}>{describeWordCount(wordCount)}</Text>}
     </div>
   );
-}
+});
 
 export const LabelingPage = observer(function LabelingPage() {
   const store = useService(LabelingStore);

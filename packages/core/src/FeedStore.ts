@@ -2,6 +2,7 @@ import { inject, injectable } from "@needle-di/core";
 import { action, computed, observable, observableRef, runInAction } from "mobx";
 import pMap from "p-map";
 import { ContentCache } from "./ContentCache.ts";
+import { ContentQueue } from "./ContentQueue.ts";
 import { FeedFetcher, type FetchedFeed } from "./FeedFetcher.ts";
 import { type Feed, Library } from "./Library.ts";
 import { LibrarySnapshots } from "./LibrarySnapshots.ts";
@@ -28,6 +29,7 @@ export class FeedStore {
     private readonly fetcher = inject(FeedFetcher),
     private readonly contents = inject(ContentCache),
     private readonly snapshots = inject(LibrarySnapshots),
+    private readonly queue = inject(ContentQueue),
   ) {}
 
   @computed get feeds(): Feed[] {
@@ -67,6 +69,7 @@ export class FeedStore {
     });
     await this.save(feed.id, fetched);
     await this.load();
+    await this.queue.start({ retryFailed: false });
     return feed;
   }
 
@@ -107,6 +110,7 @@ export class FeedStore {
       this.setProgress(null);
       await this.load();
     }
+    await this.queue.start({ retryFailed: true });
   }
 
   async renameFeed(feedId: number, title: string): Promise<void> {

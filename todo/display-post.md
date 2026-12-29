@@ -1,17 +1,14 @@
 # Display a Post
 
-`/display/<feedId>/<postId>` shows a post. It starts with the content embedded in the feed, and the post's own web page is fetched in the background. A switch under the title changes between them. Without embedded content, or when the post links to a PDF, it goes straight to the site's version. The browser lays out HTML posts, and PDFs go through k2pdfopt, which reflows them into one long scroll. While "Peek at original" is on, tapping a PDF opens the original page at that spot. Otherwise, tapping a citation, a footnote's marker or a mention of a figure shows what it refers to. Zotero's document-worker finds those, and our own `footnotes.ts` adds footnotes it misses.
+`/display/<feedId>/<postId>` shows a post. Each post has one main content: what its feed embeds, or what it links to. `MainContent` in core decides which, and `ContentQueue` prepares it in the background after a refresh, so opening a post downloads nothing. The feed's version is used when the site adds nothing to it. The post's menu can switch to the other version, or decide again. The browser lays out HTML posts, and PDFs go through k2pdfopt, which reflows them into one long scroll. While "Peek at original" is on, tapping a PDF opens the original page at that spot. Otherwise, tapping a citation, a footnote's marker or a mention of a figure shows what it refers to. Zotero's document-worker finds those, and our own `footnotes.ts` adds footnotes it misses.
 
 ## Next
 
 Decide which of these matter:
 
-- Decide when embedded content is as good as empty, and go straight to the site's version then too. Lobsters posts, for example, embed only a "Comments" link. PDFs already skip it, but articles don't.
-- Articles fetched from a post's page aren't saved, so they're downloaded again each time.
-- Move the parts of displaying a post that aren't UI into core, most likely when fetched articles get saved:
-  - `ArticleFetcher` and `DisplayStore` move. `DisplayStore` reads `URL.pathname`, which core's `web-globals.d.ts` would need.
-  - `ArticleCleaner` stays in desktop because it needs a DOM. Core gets an abstract class for it, like `HttpFetcher`.
-  - `footnotes.ts` and `NativeArticle` stay, since they work on the displayed page.
+- Sites that add a little boilerplate to a short post are preferred over the feed, because it's more than 2% new words. The result is the same post with a few stray lines.
+- Posts for paying subscribers show the site's notice about that, when their feed has only a title.
+- `DisplayStore` could move to core, now that it doesn't depend on the browser.
 - In articles, footnotes and citations only work when the page links them. A plain "[12]" with a list of references at the end can't be tapped.
 - xkcd's hover text can't be read on a tablet.
 - The first load is slow. The dev server sends the whole icon library for three icons, and nothing is compressed.
@@ -44,5 +41,4 @@ Open a post at the percentage it's been read to, instead of at the top.
 - The percentage is the furthest point that reached the bottom of the window, so scroll until that point is at the bottom again.
 - One jump isn't enough. Images and PDF pages change height as they load, so the place has to be found again each time until the reader scrolls.
 - Scrolling there shouldn't count as reading, or the percentage could creep up each time a post is opened.
-- The percentage is of the whole post. When the feed only has part of it, and more than that part has been read, the site version has to open.
 - A post that's been read to the end opens at the end. The Reset button is how to start over.

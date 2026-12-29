@@ -1,15 +1,20 @@
-import { LabelingStore, type Post, PostEditor } from "@feed-reader/core";
+import { ContentQueue, LabelingStore, type Post, PostEditor } from "@feed-reader/core";
 import { ActionIcon, Menu } from "@mantine/core";
 import { IconDots } from "@tabler/icons-react";
+import { observer } from "mobx-react-lite";
+import type { ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useReportedAction, useService } from "./hooks.ts";
 
 interface PostTitleMenuProps {
   post: Post;
   onCleared?: () => unknown;
+  /** More menu items. */
+  children?: ReactNode;
 }
 
-export function PostTitleMenu({ post, onCleared }: PostTitleMenuProps) {
+export const PostTitleMenu = observer(function PostTitleMenu({ post, onCleared, children }: PostTitleMenuProps) {
+  const queue = useService(ContentQueue);
   const labeling = useService(LabelingStore);
   const editor = useService(PostEditor);
   const navigate = useNavigate();
@@ -18,6 +23,9 @@ export function PostTitleMenu({ post, onCleared }: PostTitleMenuProps) {
     await editor.clearExcitement(post.id);
     await onCleared?.();
   });
+
+  // Its length is part of what there is to judge.
+  const canLabel = queue.stateOf(post).status === "ready";
 
   function startLabeling(): void {
     labeling.start([post], { address: `${pathname}${search}`, state });
@@ -32,9 +40,10 @@ export function PostTitleMenu({ post, onCleared }: PostTitleMenuProps) {
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown>
-        <Menu.Item onClick={startLabeling}>Label</Menu.Item>
+        <Menu.Item disabled={!canLabel} onClick={startLabeling}>Label</Menu.Item>
         {post.excitement && <Menu.Item onClick={() => clear.run()}>Clear label</Menu.Item>}
+        {children}
       </Menu.Dropdown>
     </Menu>
   );
-}
+});

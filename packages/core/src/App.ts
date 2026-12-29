@@ -1,5 +1,6 @@
 import { inject, injectable } from "@needle-di/core";
 import { ContentCache } from "./ContentCache.ts";
+import { ContentQueue } from "./ContentQueue.ts";
 import { FeedStore } from "./FeedStore.ts";
 import { LibrarySnapshots } from "./LibrarySnapshots.ts";
 import { Migrator } from "./Migrator.ts";
@@ -11,6 +12,7 @@ export class App {
     private readonly snapshots = inject(LibrarySnapshots),
     private readonly contents = inject(ContentCache),
     private readonly feeds = inject(FeedStore),
+    private readonly queue = inject(ContentQueue),
   ) {}
 
   async start(): Promise<void> {
@@ -18,5 +20,6 @@ export class App {
     await this.contents.moveOldBodies();
     await this.snapshots.takeDaily();
     await this.feeds.load();
+    await this.queue.start({ retryFailed: false });
   }
 }

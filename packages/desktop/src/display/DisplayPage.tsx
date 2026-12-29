@@ -1,13 +1,15 @@
-import { DEFAULT_FETCH_TIMEOUT_MS, type PostDetails } from "@feed-reader/core";
-import { Alert, Anchor, Button, Container, Group, Loader, NumberInput, Stack, Switch, Text, Title } from "@mantine/core";
-import { IconAlertTriangle, IconArrowUpRight, IconRotate } from "@tabler/icons-react";
+import type { PostDetails } from "@feed-reader/core";
+import { Anchor, Button, Container, Group, Stack, Text, Title } from "@mantine/core";
+import { IconArrowUpRight, IconRotate } from "@tabler/icons-react";
 import { observer } from "mobx-react-lite";
-import { type CSSProperties, type FormEvent, lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { NewTabOpener } from "../platform/NewTabOpener.ts";
 import { useReportedAction, useService } from "../ui/hooks.ts";
 import { DoneButton } from "../ui/DoneButton.tsx";
 import { PostTitleMenu } from "../ui/PostTitleMenu.tsx";
+import { ContentMenuItems } from "./ContentMenuItems.tsx";
+import { ContentProgress } from "./ContentProgress.tsx";
 import { DisplayFooter } from "./DisplayFooter.tsx";
 import classes from "./DisplayPage.module.css";
 import { type DisplayStore, DisplayStoreFactory } from "./DisplayStore.ts";
@@ -22,24 +24,6 @@ const PdfArticle = lazy(async () => {
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
 
-const FETCH_PROBLEM_TITLE = "Couldn't load the site version";
-
-const ModeSwitch = observer(function ModeSwitch({ store }: { store: DisplayStore }) {
-  if (!store.canSwitch) return null;
-  const hasProblem = store.fetchProblem !== null;
-  const problemIcon = hasProblem && <IconAlertTriangle size={10} color="var(--mantine-color-orange-7)" />;
-  return (
-    <Switch
-      size="xs"
-      label={hasProblem ? FETCH_PROBLEM_TITLE : "Site version"}
-      thumbIcon={store.isFetching ? <Loader size={8} /> : problemIcon}
-      disabled={store.isFetching}
-      checked={store.mode === "remote"}
-      onChange={(event) => store.show(event.currentTarget.checked ? "remote" : "embedded")}
-    />
-  );
-});
-
 function PostHeading({ post, store }: { post: PostDetails; store: DisplayStore }) {
   const external = useService(NewTabOpener);
   const { url } = post;
@@ -47,7 +31,9 @@ function PostHeading({ post, store }: { post: PostDetails; store: DisplayStore }
     <div>
       <Group justify="space-between" align="flex-start" wrap="nowrap">
         <Title order={1}>{post.title}</Title>
-        <PostTitleMenu post={post} onCleared={() => store.refreshPost()} />
+        <PostTitleMenu post={post} onCleared={() => store.refreshPost()}>
+          <ContentMenuItems store={store} />
+        </PostTitleMenu>
       </Group>
       <Group gap="xs">
         <Anchor component={Link} to={`/feeds/${post.feedId}`} size="sm" c="dimmed">
@@ -73,82 +59,22 @@ function PostHeading({ post, store }: { post: PostDetails; store: DisplayStore }
             View on site <IconArrowUpRight size={14} style={{ verticalAlign: "middle" }} />
           </Anchor>
         )}
-        <ModeSwitch store={store} />
       </Group>
     </div>
   );
 }
 
-const MAX_TIMEOUT_SECONDS = 600;
-
-const FetchProblem = observer(function FetchProblem({ store }: { store: DisplayStore }) {
-  const [timeoutSeconds, setTimeoutSeconds] = useState<number | string>(DEFAULT_FETCH_TIMEOUT_MS / 1000);
-  const retry = useReportedAction((timeoutMs: number) => store.fetchRemote(timeoutMs));
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    retry.run(Number(timeoutSeconds) * 1000);
-  }
-
-  return (
-    <Alert color="yellow" title={FETCH_PROBLEM_TITLE}>
-      <Stack gap="xs">
-        {store.fetchProblem}
-        <form onSubmit={submit}>
-          <Group align="end" gap="xs">
-            <NumberInput
-              label="Timeout (seconds)"
-              size="xs"
-              w={130}
-              min={1}
-              max={MAX_TIMEOUT_SECONDS}
-              allowDecimal={false}
-              required
-              withAsterisk={false}
-              value={timeoutSeconds}
-              onChange={setTimeoutSeconds}
-            />
-            <Button type="submit" variant="default" size="xs" loading={store.isFetching}>
-              Retry
-            </Button>
-          </Group>
-        </form>
-      </Stack>
-    </Alert>
-  );
-});
-
-const EndOfEmbedded = observer(function EndOfEmbedded({ store }: { store: DisplayStore }) {
-  if (store.mode !== "embedded" || !store.canSwitch) return null;
-  const hasProblem = store.fetchProblem !== null;
-  return (
-    <Group justify="center">
-      <Button
-        variant="default"
-        size="compact-sm"
-        leftSection={hasProblem && <IconAlertTriangle size={14} />}
-        loading={store.isFetching}
-        onClick={() => store.show("remote")}
-      >
-        {hasProblem ? FETCH_PROBLEM_TITLE : "Show site version"}
-      </Button>
-    </Group>
-  );
-});
-
 const Article = observer(function Article({ store }: { store: DisplayStore }) {
-  const { content, mode } = store;
+  const { content } = store;
   const recordRead = useCallback(
     (fraction: number) => {
       const isAtStart = window.scrollY === 0;
       if (store.hasReset && isAtStart) return;
-      store.recordRead(mode, fraction);
+      store.recordRead(fraction);
     },
-    [store, mode],
+    [store],
   );
-  if (mode === "remote" && store.fetchProblem !== null) return <FetchProblem store={store} />;
-  if (!content && store.isFetching) return <Text c="dimmed">Loading...</Text>;
-  if (!content) return <Text c="dimmed">This post has no text to show here.</Text>;
+  if (!content) return <ContentProgress store={store} />;
   if (content.kind === "pdf") {
     return (
       <Suspense>
@@ -156,7 +82,8 @@ const Article = observer(function Article({ store }: { store: DisplayStore }) {
       </Suspense>
     );
   }
-  return <NativeArticle key={mode} html={content.html} onRead={recordRead} />;
+  if (!content.html) return <Text c="dimmed">This post has no text to show here.</Text>;
+  return <NativeArticle html={content.html} onRead={recordRead} />;
 });
 
 const ResetButton = observer(function ResetButton({ store }: { store: DisplayStore }) {
@@ -192,6 +119,7 @@ const Display = observer(function Display({ feedId, postId, listAddress }: Displ
   const { run: open } = useReportedAction(() => store.open(feedId, postId));
   useEffect(() => {
     open();
+    return () => store.leave();
     // `open` is a new function each render.
   }, [store, feedId, postId]);
 
@@ -213,7 +141,6 @@ const Display = observer(function Display({ feedId, postId, listAddress }: Displ
           {post && isLoaded && (
             <>
               <Article store={store} />
-              <EndOfEmbedded store={store} />
               <Group justify="center" pt="xl" pb="xs">
                 <DoneButton post={post} size="md" onDone={() => navigate("/")} onNotDone={() => store.refreshPost()} />
                 <ResetButton store={store} />

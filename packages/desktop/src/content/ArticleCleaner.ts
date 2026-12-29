@@ -1,3 +1,4 @@
+import { findWords } from "@feed-reader/core";
 import { injectable } from "@needle-di/core";
 import Defuddle, { type DefuddleOptions } from "defuddle";
 import DOMPurify from "dompurify";
@@ -50,8 +51,18 @@ const FEED_OPTIONS: DefuddleOptions = {
 // Pages add bits like bylines and captions around the same article.
 const MAX_NEW_WORD_SHARE = 0.02;
 
-function findWords(element: Element): string[] {
-  return element.textContent.match(/[\p{L}\p{N}]+/gu) ?? [];
+const SEPARATE_ELEMENTS =
+  "address, article, aside, blockquote, br, dd, div, dt, figcaption, figure, h1, h2, h3, h4, h5, h6, hr, li, p, pre, " +
+  "section, table, td, th, tr";
+
+function readText(html: string): string {
+  const { body } = parse(html);
+  // The text of neighboring blocks would otherwise run together, joining the words on either side.
+  for (const element of body.querySelectorAll(SEPARATE_ELEMENTS)) {
+    element.before("\n");
+    element.after("\n");
+  }
+  return body.textContent.replace(/[^\S\n]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
 }
 
 function hasMedia(element: Element): boolean {
@@ -79,24 +90,22 @@ export class ArticleCleaner {
   }
 
   hasContent(html: string): boolean {
-    const { body } = parse(html);
-    return findWords(body).length > 0 || hasMedia(body);
+    return findWords(readText(html)).length > 0 || hasMedia(parse(html).body);
   }
 
-  countWords(html: string): number {
-    return findWords(parse(html).body).length;
+  /** Keeps each block of text on its own line. */
+  toText(html: string): string {
+    return readText(html);
   }
 
   /** Whether someone who has read `shown` would find nothing new in `candidate`. */
   addsNothing(candidate: string, shown: string): boolean {
-    const candidateBody = parse(candidate).body;
-    const shownBody = parse(shown).body;
-    if (hasMedia(candidateBody) && !hasMedia(shownBody)) return false;
+    if (hasMedia(parse(candidate).body) && !hasMedia(parse(shown).body)) return false;
 
     const unmatched = new Map<string, number>();
-    for (const word of findWords(shownBody)) unmatched.set(word, (unmatched.get(word) ?? 0) + 1);
+    for (const word of findWords(readText(shown))) unmatched.set(word, (unmatched.get(word) ?? 0) + 1);
 
-    const candidateWords = findWords(candidateBody);
+    const candidateWords = findWords(readText(candidate));
     let newWords = 0;
     for (const word of candidateWords) {
       const available = unmatched.get(word) ?? 0;

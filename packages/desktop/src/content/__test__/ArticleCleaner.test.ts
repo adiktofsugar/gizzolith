@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { ArticleCleaner } from "../ArticleCleaner.ts";
-import { findFootnote } from "../footnotes.ts";
+import { findFootnote } from "../../display/footnotes.ts";
 
 const POST_URL = "https://blog.example/posts/one";
 
@@ -90,4 +90,9 @@ it("replaces an embed with a link to it", () => {
   const link = clean(`<iframe src="https://video.example/embed/1"></iframe>`).querySelector("a")!;
   expect(link.href).toBe("https://video.example/embed/1");
   expect(link.textContent).toContain("video.example");
+});
+
+it("keeps the words of neighboring blocks apart in plain text", () => {
+  const text = new ArticleCleaner().toText("<h2>Leaves</h2><p>Gather in\n the <b>cor</b>ner<br>of</p><ul><li>one</li><li>two</li></ul>");
+  expect(text).toBe("Leaves\nGather in\nthe corner\nof\none\ntwo");
 });

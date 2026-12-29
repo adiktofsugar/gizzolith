@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeClock } from "../../test-support/FakeClock.ts";
 import { FakeContentFiles } from "../../test-support/FakeContentFiles.ts";
 import { FakeHttp } from "../../test-support/FakeHttp.ts";
@@ -6,6 +6,7 @@ import { FakeSnapshots } from "../../test-support/FakeSnapshots.ts";
 import { MigratedDatabases } from "../../test-support/MigratedDatabases.ts";
 import { rssDocument } from "../../test-support/sample-feeds.ts";
 import { ContentCache } from "../ContentCache.ts";
+import type { ContentQueue } from "../ContentQueue.ts";
 import { FeedFetcher } from "../FeedFetcher.ts";
 import { FeedParser } from "../FeedParser.ts";
 import { FeedStore } from "../FeedStore.ts";
@@ -15,12 +16,14 @@ const ALPHA_URL = "https://a.example/feed";
 const BETA_URL = "https://b.example/feed";
 
 describe("FeedStore", () => {
+  const startQueue = vi.fn();
   let http: FakeHttp;
   let snapshots: FakeSnapshots;
   let library: Library;
   let store: FeedStore;
 
   beforeEach(async () => {
+    startQueue.mockReset();
     http = new FakeHttp();
     http.pages.set(ALPHA_URL, { body: rssDocument("Alpha", [{ title: "A1" }]), headers: { etag: '"a1"' } });
     http.pages.set(BETA_URL, { body: rssDocument("Beta", [{ title: "B1" }]) });
@@ -30,7 +33,9 @@ describe("FeedStore", () => {
     snapshots = new FakeSnapshots();
     library = new Library(databases.library, clock);
     const contents = new ContentCache(databases.cache, new FakeContentFiles(), clock);
-    store = new FeedStore(library, new FeedFetcher(http, new FeedParser()), contents, snapshots);
+    store = new FeedStore(library, new FeedFetcher(http, new FeedParser()), contents, snapshots, {
+      start: startQueue,
+    } as unknown as ContentQueue);
   });
 
   async function postTitles(): Promise<string[]> {
@@ -64,7 +69,9 @@ describe("FeedStore", () => {
   it("asks only for changes when refreshing, after taking a snapshot", async () => {
     await store.addFeed(ALPHA_URL);
     http.requests.length = 0;
+    expect(startQueue).toHaveBeenLastCalledWith({ retryFailed: false });
     await store.refreshAll();
+    expect(startQueue).toHaveBeenLastCalledWith({ retryFailed: true });
     expect(http.requests).toEqual([{ url: ALPHA_URL, headers: { "if-none-match": '"a1"' } }]);
     expect(snapshots.dailyCount).toBe(1);
   });

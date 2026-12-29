@@ -1,8 +1,9 @@
-import { FeedStore, type Post, type PostFilter, PostListStoreFactory } from "@feed-reader/core";
+import { ContentQueue, FeedStore, type Post, type PostFilter, PostListStoreFactory } from "@feed-reader/core";
 import { Anchor, Button, Center, Group, Stack, Text } from "@mantine/core";
 import { observer } from "mobx-react-lite";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
+import { PostContentState } from "../content/PostContentState.tsx";
 import { DoneButton } from "./DoneButton.tsx";
 import classes from "./PostTable.module.css";
 import { PostTitleMenu } from "./PostTitleMenu.tsx";
@@ -49,6 +50,7 @@ function PostRow({ post, showFeed, showOpened }: PostRowProps) {
         <Text size="sm" c="dimmed" component="time" dateTime={new Date(post.date).toISOString()}>
           {dateFormat.format(post.date)}
         </Text>
+        <PostContentState post={post} />
         {showOpened && post.lastOpenedAt !== null && (
           <Text size="sm" c="dimmed">
             Opened {openedFormat.format(post.lastOpenedAt)}
@@ -67,6 +69,7 @@ interface PostTableProps {
 
 export const PostTable = observer(function PostTable({ filter, showFeed = true, emptyMessage }: PostTableProps) {
   const feeds = useService(FeedStore);
+  const queue = useService(ContentQueue);
   const stores = useService(PostListStoreFactory);
   const [store] = useState(() => stores.create());
   const { run: show } = useReportedAction((next: PostFilter) => store.show(next));
@@ -79,8 +82,11 @@ export const PostTable = observer(function PostTable({ filter, showFeed = true, 
     // `show` and often `filter` are new each render; only these values decide what to load.
   }, [filterContents, revision]);
 
+  const { posts } = store;
+  useEffect(() => queue.prioritize(posts), [queue, posts]);
+
   if (!store.isLoaded) return null;
-  if (store.posts.length === 0) {
+  if (posts.length === 0) {
     return (
       <Text c="dimmed" ta="center" py="xl">
         {emptyMessage}
@@ -90,7 +96,7 @@ export const PostTable = observer(function PostTable({ filter, showFeed = true, 
   return (
     <Stack>
       <ul className={classes.list}>
-        {store.posts.map((post) => (
+        {posts.map((post) => (
           <PostRow key={post.id} post={post} showFeed={showFeed} showOpened={filter.opened === true} />
         ))}
       </ul>
