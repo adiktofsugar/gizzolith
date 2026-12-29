@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { ColoredWordsPdf } from "../../reader-engine/test-support/ColoredWordsPdf.ts";
+import { footnotePdf } from "../../reader-engine/test-support/FootnotePdf.ts";
 
 export const FIXTURE_PORT = 5198;
 export const FIXTURE_ORIGIN = `http://localhost:${FIXTURE_PORT}`;
@@ -14,6 +15,19 @@ function rss(title: string, posts: [title: string, date: string][]): string {
 
 export const LIBRARY_PDF_PAGES = 6;
 export const LIBRARY_PDF = new ColoredWordsPdf([54, 318], 240, LIBRARY_PDF_PAGES);
+
+const ANNOTATED_PDF = footnotePdf([
+  {
+    pieces: [
+      { text: "Leaves gather in the corner of the yard.", x: 72, y: 100 },
+      { text: "1", x: 312, y: 96, size: 6 },
+      { text: "Nobody has moved them since the storm.", x: 72, y: 113 },
+      { text: "1", x: 72, y: 697, size: 6 },
+      { text: "Mostly oak. See https://trees.example/oak", x: 78, y: 700, size: 8 },
+      { text: "for how to tell.", x: 72, y: 710, size: 8 },
+    ],
+  },
+]);
 
 const LONG_PARAGRAPH = "Leaves gather in the corner of the yard, and nobody has moved them since the storm. ".repeat(20);
 const ESSAY = `<p>It begins<sup><a href="#fn:1">1</a></sup> with <a href="/posts/elsewhere">a link</a>.</p>
@@ -31,6 +45,7 @@ function essaysFeed(): string {
     item("Unreliable", "/essays/unreliable", `<p><a href="/essays/unreliable">Read more</a></p>`),
     item("Damaged paper", "/damaged.pdf", "<p>A paper</p>"),
     item("Paper", "/paper.pdf", "<p>A paper</p>"),
+    item("Annotated paper", "/annotated.pdf", "<p>A paper</p>"),
   ];
   return `<rss version="2.0"><channel><title>Essays</title><link>/</link>${items.join("")}</channel></rss>`;
 }
@@ -47,6 +62,7 @@ const pages: Record<string, () => string | Uint8Array> = {
   "/posts/full": () => `<html><head><title>Full essay</title></head><body><article>${ESSAY}</article></body></html>`,
   "/leaf.svg": () => LEAF,
   "/paper.pdf": () => LIBRARY_PDF.pdf,
+  "/annotated.pdf": () => ANNOTATED_PDF,
   "/damaged.pdf": () => LIBRARY_PDF.pdf.subarray(0, LIBRARY_PDF.pdf.length / 2),
   "/garden": () => `<html><head><link rel="alternate" type="application/rss+xml" href="/garden/feed"></head></html>`,
   "/garden/feed": () => {

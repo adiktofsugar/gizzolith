@@ -148,6 +148,50 @@ describe("DisplayStore", () => {
     expect(store.content?.kind).toBe("pdf");
   });
 
+  it("goes straight to a PDF the post links to, and can go back to the feed's version", async () => {
+    findPost.mockResolvedValue({ ...POST, url: "https://a.example/Paper.PDF?download=1" });
+    findBody.mockResolvedValue("<p>Comments</p>");
+    const response = Promise.withResolvers<HttpResponse>();
+    get.mockReturnValue(response.promise);
+    const opening = store.open(7, 1);
+    await vi.waitFor(() => expect(store.isLoaded).toBe(true));
+    expect(store.mode).toBe("remote");
+    expect(store.content).toBeNull();
+
+    response.resolve(respond("%PDF-1.4 ..."));
+    await opening;
+    expect(store.content?.kind).toBe("pdf");
+    store.show("embedded");
+    expect(shownHtml()).toContain("Comments");
+  });
+
+  it("switches to a PDF whose address didn't give it away", async () => {
+    findBody.mockResolvedValue("<p>Comments</p>");
+    get.mockResolvedValue(respond("%PDF-1.4 ..."));
+    await store.open(7, 1);
+    expect(store.content?.kind).toBe("pdf");
+  });
+
+  it("doesn't switch to a PDF after the reader has chosen a version", async () => {
+    findBody.mockResolvedValue("<p>Comments</p>");
+    const response = Promise.withResolvers<HttpResponse>();
+    get.mockReturnValue(response.promise);
+    const opening = store.open(7, 1);
+    await vi.waitFor(() => expect(store.isLoaded).toBe(true));
+    store.show("embedded");
+    response.resolve(respond("%PDF-1.4 ..."));
+    await opening;
+    expect(shownHtml()).toContain("Comments");
+  });
+
+  it("falls back to the feed's version when an address that looks like a PDF has nothing", async () => {
+    findPost.mockResolvedValue({ ...POST, url: "https://a.example/paper.pdf" });
+    findBody.mockResolvedValue("<p>Comments</p>");
+    get.mockResolvedValue(respond("<html><body></body></html>"));
+    await store.open(7, 1);
+    expect(shownHtml()).toContain("Comments");
+  });
+
   it("offers no switch for a post without an address", async () => {
     findPost.mockResolvedValue({ ...POST, url: null });
     findBody.mockResolvedValue("<p>A summary</p>");

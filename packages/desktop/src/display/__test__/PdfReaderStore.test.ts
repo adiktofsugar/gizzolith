@@ -1,6 +1,7 @@
 import { centerOf, PdfFile, ReflowEngine } from "@feed-reader/reader-engine";
 import { beforeEach, expect, test, vi } from "vitest";
 import { ColoredWordsPdf } from "../../../../reader-engine/test-support/ColoredWordsPdf.ts";
+import { footnotePdf } from "../../../../reader-engine/test-support/FootnotePdf.ts";
 import { PdfReaderStore } from "../PdfReaderStore.ts";
 
 const { pdf, words } = new ColoredWordsPdf([54, 318], 240, 4);
@@ -28,9 +29,32 @@ test("finds the original of a word tapped on a later page", async () => {
   reader.openOriginal(2, onReflowed, 600);
 
   const original = reader.original!;
-  expect(original).toMatchObject({ pageIndex: 2, text: word.text });
+  expect(original).toMatchObject({ pageIndex: 2, description: word.text });
   expect(original.image.width).toBe(600);
-  expect(Math.abs(centerOf(original.tapped).x - word.centerX)).toBeLessThan(1);
+  expect(Math.abs(centerOf(original.highlight).x - word.centerX)).toBeLessThan(1);
+});
+
+test("places footnotes on the reflowed page, and opens the original note", async () => {
+  const pieces = [
+    { text: "A claim.", x: 72, y: 100 },
+    { text: "1", x: 120, y: 96, size: 6 },
+    { text: "1", x: 72, y: 697, size: 6 },
+    { text: "The note.", x: 78, y: 700, size: 8 },
+  ];
+  const annotated = new PdfReaderStore(engine, new PdfFile(footnotePdf([{ pieces }])));
+  annotated.setScreen(SCREEN);
+  annotated.showPage(0);
+  expect(annotated.footnotesOn(0)).toEqual([]);
+  await vi.waitFor(() => expect(annotated.footnotesOn(0)).toHaveLength(1));
+
+  const [{ footnote, box }] = annotated.footnotesOn(0) as [ReturnType<typeof annotated.footnotesOn>[number]];
+  expect(footnote.note.text).toBe("The note.");
+  const original = annotated.pages.get(0)!.positions.toOriginal(centerOf(box))!;
+  expect(Math.abs(original.x - centerOf(footnote.markerBox).x)).toBeLessThan(1);
+
+  annotated.openOriginalNote(footnote.marker, footnote.note, 600);
+  expect(annotated.original).toMatchObject({ description: "Footnote 1", highlight: footnote.note.box });
+  annotated.close();
 });
 
 test("keeps only the shown pages, and remembers the shape of a hidden one", async () => {

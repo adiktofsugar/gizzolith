@@ -18,10 +18,6 @@ async function openPost(page: Page, title: string): Promise<void> {
   await expect(page.getByRole("heading", { name: title, level: 1 }).first()).toBeVisible();
 }
 
-async function showSiteVersion(page: Page): Promise<void> {
-  await page.getByRole("switch", { name: "Site version" }).click();
-}
-
 test("read a post natively", async ({ page, context }) => {
   await openPost(page, "Full essay");
   const article = page.getByRole("article");
@@ -103,14 +99,12 @@ test("say why an article couldn't be fetched, and retry with another timeout", a
 
 test("say why a PDF can't be shown", async ({ page }) => {
   await openPost(page, "Damaged paper");
-  await showSiteVersion(page);
   const problem = page.getByRole("alert").filter({ hasText: "Couldn't show this PDF" });
   await expect(problem).toContainText("The file is damaged or incomplete");
 });
 
 test("scroll through a PDF, and open the original of a tapped word", async ({ page }) => {
   await openPost(page, "Paper");
-  await showSiteVersion(page);
   await expect(page.getByRole("img", { name: "Page 1", exact: true })).toBeVisible();
 
   const lastPage = page.getByRole("img", { name: `Page ${LIBRARY_PDF_PAGES}`, exact: true });
@@ -121,6 +115,13 @@ test("scroll through a PDF, and open the original of a tapped word", async ({ pa
   await expect(page.getByRole("img", { name: "Page 1", exact: true })).toBeHidden();
 
   const firstWord = LIBRARY_PDF.words[0]!;
+  const peekToggle = page.getByRole("button", { name: "Peek at original" });
+  await lastPage.click({ position: { x: 10, y: 5 } });
+  await expect(page.getByRole("dialog")).toBeHidden();
+
+  await peekToggle.click();
+  await expect(peekToggle).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: test.info().outputPath("peek-mode.png") });
   await lastPage.click({ position: { x: 10, y: 5 } });
   await expect(page.getByRole("dialog")).toContainText(`Page ${LIBRARY_PDF_PAGES}: ${firstWord.text}`);
   const highlight = page.getByTestId("Original page highlight");
@@ -132,9 +133,47 @@ test("scroll through a PDF, and open the original of a tapped word", async ({ pa
   expect(Math.abs(highlightedCenter - firstWord.centerX)).toBeLessThan(2);
 });
 
+test("read a footnote in a PDF, and see it on the original page", async ({ page }) => {
+  await openPost(page, "Annotated paper");
+  await expect(page.getByRole("switch", { name: "Site version" })).toBeChecked();
+  const marker = page.getByRole("button", { name: "Footnote 1" });
+  await expect(marker).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("marker.png") });
+
+  await marker.click();
+  const drawer = page.getByRole("dialog", { name: "Footnote 1" });
+  await expect(drawer).toContainText("Mostly oak. See https://trees.example/oak for how to tell.");
+  await expect(drawer.getByRole("link")).toHaveAttribute("href", "https://trees.example/oak");
+  await expect(drawer).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: test.info().outputPath("footnote.png") });
+
+  await drawer.getByRole("button", { name: "See original" }).click();
+  await expect(page.getByRole("dialog", { name: "Page 1: Footnote 1" })).toBeVisible();
+  await expect(page.getByTestId("Original page highlight")).toBeInViewport();
+});
+
+test("find the PDF settings that are rarely needed under Advanced", async ({ page }) => {
+  await openPost(page, "Paper");
+  const firstPage = page.getByRole("img", { name: "Page 1", exact: true });
+  await expect(firstPage).toBeVisible();
+  await page.getByRole("button", { name: "Text settings" }).click();
+  const columns = page.getByRole("radiogroup", { name: "Most columns to look for" });
+  await expect(columns).toBeHidden();
+  await page.getByRole("button", { name: "Advanced" }).click();
+  await expect(columns).toBeVisible();
+  await expect(page.getByRole("slider", { name: "Margin" })).toBeVisible();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: test.info().outputPath("advanced.png") });
+  const settings = (await page.getByRole("dialog").boundingBox())!;
+  expect(settings.y + settings.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+
+  const heightBefore = (await firstPage.boundingBox())!.height;
+  await columns.getByText("1", { exact: true }).click();
+  await expect.poll(async () => (await firstPage.boundingBox())?.height ?? heightBefore).not.toBe(heightBefore);
+});
+
 test("keep the place in a PDF when the text size changes", async ({ page }) => {
   await openPost(page, "Paper");
-  await showSiteVersion(page);
   const secondPage = page.getByRole("img", { name: "Page 2", exact: true });
   await expect(async () => {
     await page.mouse.wheel(0, 300);
@@ -143,6 +182,7 @@ test("keep the place in a PDF when the text size changes", async ({ page }) => {
   }).toPass();
   await page.waitForTimeout(500);
 
+  await page.getByRole("button", { name: "Peek at original" }).click();
   const textAtTop = async () => {
     await page.getByRole("button", { name: "Text settings" }).press("Escape");
     await page.mouse.click((await secondPage.boundingBox())!.x + 10, 10);

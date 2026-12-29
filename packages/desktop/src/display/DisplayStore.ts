@@ -2,7 +2,7 @@ import { describeError, Library, PostBodyCache, type PostDetails } from "@feed-r
 import { inject, injectable } from "@needle-di/core";
 import { observable, observableRef, runInAction } from "mobx";
 import { ArticleCleaner } from "./ArticleCleaner.ts";
-import { type FetchedArticle, ArticleFetcher } from "./ArticleFetcher.ts";
+import { type FetchedArticle, ArticleFetcher, isDocumentAddress } from "./ArticleFetcher.ts";
 
 export type DisplayContent = { kind: "pdf"; contents: Uint8Array } | { kind: "html"; html: string };
 
@@ -21,6 +21,7 @@ export class DisplayStore {
   /** Why the post's own page couldn't be fetched. */
   @observable accessor fetchProblem: string | null = null;
 
+  private hasChosenMode = false;
   private opening: Promise<void> | null = null;
 
   constructor(
@@ -42,10 +43,14 @@ export class DisplayStore {
 
   show(mode: DisplayMode): void {
     if (!this.canSwitch) return;
+    this.hasChosenMode = true;
     runInAction(() => (this.mode = mode));
   }
 
-  /** Leaves the embedded content showing, since replacing it would interrupt whoever is reading it. */
+  /**
+   * Leaves an article's embedded content showing, since replacing it would interrupt whoever is reading it. A
+   * document replaces it, because what a feed embeds beside a link to one is rarely the document itself.
+   */
   async fetchRemote(timeoutMs?: number): Promise<void> {
     const url = this.post?.url;
     if (!url || this.isFetching) return;
@@ -70,6 +75,7 @@ export class DisplayStore {
       return;
     }
     this.remote = remote;
+    if (remote?.kind === "pdf" && !this.hasChosenMode) this.mode = "remote";
   }
 
   private toContent(fetched: FetchedArticle): DisplayContent | null {
@@ -93,11 +99,9 @@ export class DisplayStore {
       const hasEmbedded = this.cleaner.hasContent(html);
       runInAction(() => {
         this.post = post;
-        if (hasEmbedded) {
-          this.embedded = { kind: "html", html };
-        } else {
-          this.mode = "remote";
-        }
+        if (hasEmbedded) this.embedded = { kind: "html", html };
+        const isDocument = post.url !== null && isDocumentAddress(post.url);
+        if (!hasEmbedded || isDocument) this.mode = "remote";
         this.canSwitch = hasEmbedded && post.url !== null;
       });
       const fetching = this.fetchRemote();

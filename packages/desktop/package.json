@@ -109,6 +109,8 @@
     "dompurify": "^3.5.2",
     "env-paths": "^4.0.0",
     "hono": "^5.0.6",
+    "linkify-react": "^4.4.0",
+    "linkifyjs": "^4.4.0",
     "mobx": "^7.1.9",
     "mobx-react-lite": "^5.1.4",
     "react": "^19.3.1",

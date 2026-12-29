@@ -1,4 +1,4 @@
-import { type Box, type Point, squaredDistanceToBox } from "./geometry.ts";
+import { type Box, boxAround, centerOf, type Point, squaredDistanceToBox } from "./geometry.ts";
 
 /** Something reflow moved as one unit: usually a word, but sometimes a figure or several whole lines. */
 export interface Piece {
@@ -57,6 +57,17 @@ export class PositionMap {
   toOriginal(point: Point): Point | undefined {
     const piece = this.pieceAt("reflowed", point);
     return piece && translate(point, piece.reflowed, piece.original);
+  }
+
+  boxToReflowed(box: Box): Box | undefined {
+    const piece = this.pieceAt("original", centerOf(box));
+    if (!piece) return undefined;
+    const topLeft = translate({ x: box.x, y: box.y }, piece.original, piece.reflowed);
+    const bottomRight = translate({ x: box.x + box.width, y: box.y + box.height }, piece.original, piece.reflowed);
+    return boxAround([
+      { ...topLeft, width: 0, height: 0 },
+      { ...bottomRight, width: 0, height: 0 },
+    ]);
   }
 
   toReflowed(point: Point): Point | undefined {

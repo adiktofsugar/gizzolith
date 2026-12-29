@@ -1,64 +1,46 @@
 import { describeError } from "@feed-reader/core";
-import type { Box, PageImage, Point, ReflowSettings } from "@feed-reader/reader-engine";
-import { Alert, Button, Input, Modal, Popover, SegmentedControl, Slider, Stack, Text } from "@mantine/core";
+import type { Box, PageImage, PdfFootnote, Point } from "@feed-reader/reader-engine";
+import { ActionIcon, Alert, Group, Modal, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useElementSize, useMergedRef } from "@mantine/hooks";
+import { IconPointerSearch } from "@tabler/icons-react";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { observer } from "mobx-react-lite";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useService } from "../ui/hooks.ts";
-import { PageCanvas } from "./PageCanvas.tsx";
+import { PageCanvas, placeOnImage } from "./PageCanvas.tsx";
 import classes from "./PdfArticle.module.css";
+import { PdfFootnoteDrawer } from "./PdfFootnoteDrawer.tsx";
 import { type PdfPlace, type PdfReaderStore, PdfReaderStoreFactory } from "./PdfReaderStore.ts";
+import { PdfSettings } from "./PdfSettings.tsx";
 
 // Android's baseline density; the display's scale factor accounts for the rest.
 const BASE_DPI = 160;
 const MAX_ORIGINAL_WIDTH = 960;
-const COLUMN_CHOICES = ["1", "2", "3"];
 
-const SLIDERS = [
-  { name: "fontSize", label: "Font size", min: 0.2, max: 3, step: 0.05 },
-  { name: "lineSpacing", label: "Line spacing", min: 0.8, max: 2, step: 0.1 },
-  { name: "contrast", label: "Contrast", min: 0.8, max: 10, step: 0.2 },
-] as const;
-
-interface SettingsProps {
-  settings: ReflowSettings;
-  onChange: (changes: Partial<ReflowSettings>) => void;
+interface PeekToggleProps {
+  isPeeking: boolean;
+  onChange: (isPeeking: boolean) => void;
 }
 
-function Settings({ settings, onChange }: SettingsProps) {
+function PeekToggle({ isPeeking, onChange }: PeekToggleProps) {
   return (
-    <Popover position="bottom-end" width={300} withinPortal={false}>
-      <Popover.Target>
-        <Button variant="default" size="compact-sm">
-          Text settings
-        </Button>
-      </Popover.Target>
-      <Popover.Dropdown>
-        <Stack>
-          {SLIDERS.map(({ name, label, ...range }) => (
-            <Input.Wrapper key={name} label={label}>
-              <Slider
-                {...range}
-                thumbLabel={label}
-                defaultValue={settings[name]}
-                onChangeEnd={(value) => onChange({ [name]: value })}
-              />
-            </Input.Wrapper>
-          ))}
-          <Input.Wrapper label="Document columns">
-            <SegmentedControl
-              fullWidth
-              aria-label="Document columns"
-              data={COLUMN_CHOICES}
-              value={`${settings.maxColumns}`}
-              onChange={(value) => onChange({ maxColumns: Number(value) })}
-            />
-          </Input.Wrapper>
-        </Stack>
-      </Popover.Dropdown>
-    </Popover>
+    <ActionIcon
+      variant={isPeeking ? "filled" : "default"}
+      size="lg"
+      aria-label="Peek at original"
+      aria-pressed={isPeeking}
+      title="Peek at original: tap the text to see that spot on the original page"
+      onClick={() => onChange(!isPeeking)}
+    >
+      <IconPointerSearch size={20} />
+    </ActionIcon>
   );
+}
+
+/** In physical pixels. */
+function originalImageWidth(): number {
+  const cssWidth = Math.min(window.innerWidth, MAX_ORIGINAL_WIDTH);
+  return Math.round(cssWidth * window.devicePixelRatio);
 }
 
 function toImageData(image: PageImage): ImageData {
@@ -85,7 +67,7 @@ function pointsToPixels(box: Box, image: PageImage): Box {
 const OriginalPage = observer(function OriginalPage({ reader }: { reader: PdfReaderStore }) {
   const { original } = reader;
   const image = useMemo(() => original && toImageData(original.image), [original]);
-  const title = original && `Page ${original.pageIndex + 1}${original.text && `: ${original.text}`}`;
+  const title = original && `Page ${original.pageIndex + 1}${original.description && `: ${original.description}`}`;
   return (
     <Modal fullScreen opened={original !== null} onClose={() => reader.closeOriginal()} title={title}>
       {original && image && (
@@ -93,7 +75,7 @@ const OriginalPage = observer(function OriginalPage({ reader }: { reader: PdfRea
           <PageCanvas
             label="Original page"
             image={image}
-            highlight={pointsToPixels(original.tapped, original.image)}
+            highlight={pointsToPixels(original.highlight, original.image)}
           />
         </div>
       )}
@@ -101,7 +83,35 @@ const OriginalPage = observer(function OriginalPage({ reader }: { reader: PdfRea
   );
 });
 
-const ReflowedPage = observer(function ReflowedPage({ reader, pageIndex }: { reader: PdfReaderStore; pageIndex: number }) {
+interface FootnoteMarkersProps {
+  reader: PdfReaderStore;
+  pageIndex: number;
+  image: ImageData;
+  onOpen: (footnote: PdfFootnote) => void;
+}
+
+/** The page is only a picture, so its footnote markers need buttons on top. */
+const FootnoteMarkers = observer(function FootnoteMarkers({ reader, pageIndex, image, onOpen }: FootnoteMarkersProps) {
+  return reader.footnotesOn(pageIndex).map(({ footnote, box }) => (
+    <UnstyledButton
+      key={`${footnote.markerBox.x},${footnote.markerBox.y}`}
+      className={classes.footnoteMarker}
+      style={placeOnImage(box, image)}
+      aria-label={`Footnote ${footnote.marker}`}
+      onClick={() => onOpen(footnote)}
+    />
+  ));
+});
+
+interface ReflowedPageProps {
+  reader: PdfReaderStore;
+  pageIndex: number;
+  isPeeking: boolean;
+  onOpenFootnote: (footnote: PdfFootnote) => void;
+}
+
+const ReflowedPage = observer(function ReflowedPage(props: ReflowedPageProps) {
+  const { reader, pageIndex, isPeeking, onOpenFootnote } = props;
   useEffect(() => {
     reader.showPage(pageIndex);
     return () => reader.hidePage(pageIndex);
@@ -114,8 +124,7 @@ const ReflowedPage = observer(function ReflowedPage({ reader, pageIndex }: { rea
   );
 
   function openOriginal(point: Point): void {
-    const cssWidth = Math.min(window.innerWidth, MAX_ORIGINAL_WIDTH);
-    reader.openOriginal(pageIndex, point, Math.round(cssWidth * window.devicePixelRatio));
+    reader.openOriginal(pageIndex, point, originalImageWidth());
   }
 
   if (reader.failedPages.has(pageIndex)) return <Text c="dimmed">Page {pageIndex + 1} couldn't be shown.</Text>;
@@ -127,7 +136,11 @@ const ReflowedPage = observer(function ReflowedPage({ reader, pageIndex }: { rea
   return (
     <div className={classes.drawnPage}>
       {image ? (
-        <PageCanvas label={`Page ${pageIndex + 1}`} image={image} onTap={openOriginal} />
+        <PageCanvas label={`Page ${pageIndex + 1}`} image={image} onTap={isPeeking ? openOriginal : undefined}>
+          {!isPeeking && (
+            <FootnoteMarkers reader={reader} pageIndex={pageIndex} image={image} onOpen={onOpenFootnote} />
+          )}
+        </PageCanvas>
       ) : (
         <div style={{ aspectRatio: 1 / shape }} />
       )}
@@ -156,6 +169,19 @@ const PdfReader = observer(function PdfReader({ reader }: { reader: PdfReaderSto
   const placeRef = useRef<PdfPlace | null>(null);
   const returnedScrollRef = useRef<number | null>(null);
   const [returningTo, setReturningTo] = useState<PdfPlace | null>(null);
+  const [isPeeking, setIsPeeking] = useState(false);
+  const [footnote, setFootnote] = useState<PdfFootnote | null>(null);
+  const [isFootnoteOpen, setIsFootnoteOpen] = useState(false);
+
+  function openFootnote(opened: PdfFootnote): void {
+    setFootnote(opened);
+    setIsFootnoteOpen(true);
+  }
+
+  function seeOriginalNote({ marker, note }: PdfFootnote): void {
+    setIsFootnoteOpen(false);
+    reader.openOriginalNote(marker, note, originalImageWidth());
+  }
 
   const virtualizer = useWindowVirtualizer({
     count: reader.pageCount,
@@ -230,12 +256,13 @@ const PdfReader = observer(function PdfReader({ reader }: { reader: PdfReaderSto
 
   return (
     <Stack className={classes.reader}>
-      <div className={classes.settings}>
-        <Settings
+      <Group gap="xs" className={classes.toolbar}>
+        <PeekToggle isPeeking={isPeeking} onChange={setIsPeeking} />
+        <PdfSettings
           settings={reader.settings}
           onChange={(changes) => layOutAgain(() => reader.changeSettings(changes))}
         />
-      </div>
+      </Group>
       <div ref={ref} className={classes.pages} style={{ height: virtualizer.getTotalSize() }}>
         {width > 0 &&
           virtualizer.getVirtualItems().map((item) => (
@@ -246,10 +273,21 @@ const PdfReader = observer(function PdfReader({ reader }: { reader: PdfReaderSto
               className={classes.page}
               style={{ transform: `translateY(${item.start - scrollMargin}px)` }}
             >
-              <ReflowedPage reader={reader} pageIndex={item.index} />
+              <ReflowedPage
+                reader={reader}
+                pageIndex={item.index}
+                isPeeking={isPeeking}
+                onOpenFootnote={openFootnote}
+              />
             </div>
           ))}
       </div>
+      <PdfFootnoteDrawer
+        opened={isFootnoteOpen}
+        footnote={footnote}
+        onClose={() => setIsFootnoteOpen(false)}
+        onSeeOriginal={seeOriginalNote}
+      />
       <OriginalPage reader={reader} />
     </Stack>
   );

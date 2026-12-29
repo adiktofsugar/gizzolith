@@ -1,0 +1,11 @@
+.drawer {
+  height: auto;
+  /* Leaves the text around the reference readable. */
+  max-height: 50dvh;
+}
+
+.header {
+  width: 100%;
+  max-width: calc(42rem + 2 * var(--mantine-spacing-md));
+  margin-inline: auto;
+}

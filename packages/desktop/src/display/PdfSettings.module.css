@@ -1,0 +1,4 @@
+.dropdown {
+  /* Mantine limits the height to the space below the button. */
+  overflow-y: auto;
+}

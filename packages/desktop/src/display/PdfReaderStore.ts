@@ -2,9 +2,12 @@ import {
   type Box,
   centerOf,
   DEFAULT_REFLOW_SETTINGS,
+  findFootnotes,
+  type FootnoteText,
   type PageImage,
   type PageWord,
   PdfFile,
+  type PdfFootnote,
   type Point,
   ReflowEngine,
   type ReflowedPage,
@@ -23,13 +26,19 @@ export interface PdfPlace {
   point: Point;
 }
 
+interface PlacedFootnote {
+  footnote: PdfFootnote;
+  /** Where the marker is, in pixels of the reflowed page. */
+  box: Box;
+}
+
 interface OriginalPage {
   pageIndex: number;
   image: PageImage;
-  /** What was tapped, in PDF points. */
-  tapped: Box;
-  /** Empty when the PDF has no text there, as in a scan without a text layer. */
-  text: string;
+  /** What to point out, in PDF points. */
+  highlight: Box;
+  /** What's highlighted. Empty when the PDF has no text there, as in a scan without a text layer. */
+  description: string;
 }
 
 /** Scans often have word boxes tall enough to overlap the next line, so several can contain the point. */
@@ -55,6 +64,8 @@ export class PdfReaderStore {
   @observableRef accessor settings: ReflowSettings = DEFAULT_REFLOW_SETTINGS;
   @observableRef accessor original: OriginalPage | null = null;
 
+  /** Kept for every page drawn so far, since new settings only change where they appear. */
+  readonly #footnotes = new Map<number, PdfFootnote[]>();
   readonly #shownPages = new Set<number>();
   /** Height divided by width, kept after a page is hidden so its space doesn't change. */
   readonly #pageShapes = new Map<number, number>();
@@ -112,6 +123,17 @@ export class PdfReaderStore {
     this.pages.delete(pageIndex);
   }
 
+  /** Empty until the page is drawn. */
+  footnotesOn(pageIndex: number): PlacedFootnote[] {
+    const positions = this.pages.get(pageIndex)?.positions;
+    if (!positions) return [];
+    const footnotes = this.#footnotes.get(pageIndex) ?? [];
+    return footnotes.flatMap((footnote) => {
+      const box = positions.boxToReflowed(footnote.markerBox);
+      return box ? [{ footnote, box }] : [];
+    });
+  }
+
   /** `point` is in pixels of the reflowed page, and `imageWidth` in physical pixels. */
   @action
   openOriginal(pageIndex: number, point: Point, imageWidth: number): void {
@@ -121,18 +143,35 @@ export class PdfReaderStore {
     if (!piece || !place) return;
 
     const word = wordAt(this.file.pageWords(pageIndex), place);
-    const page = this.file.pageBox(pageIndex);
-    this.original = {
-      pageIndex,
-      image: this.file.renderPage(pageIndex, page, imageWidth / page.width),
-      tapped: word?.box ?? piece.original,
-      text: word?.text ?? "",
-    };
+    this.#showOriginal(pageIndex, word?.box ?? piece.original, word?.text ?? "", imageWidth);
+  }
+
+  @action
+  openOriginalNote(marker: string, note: FootnoteText, imageWidth: number): void {
+    this.#showOriginal(note.pageIndex, note.box, `Footnote ${marker}`, imageWidth);
   }
 
   @action
   closeOriginal(): void {
     this.original = null;
+  }
+
+  #showOriginal(pageIndex: number, highlight: Box, description: string, imageWidth: number): void {
+    const page = this.file.pageBox(pageIndex);
+    const image = this.file.renderPage(pageIndex, page, imageWidth / page.width);
+    this.original = { pageIndex, image, highlight, description };
+  }
+
+  /** The page is still readable without them, so a failure only costs its footnotes. */
+  #findFootnotes(pageIndex: number): void {
+    if (this.#footnotes.has(pageIndex)) return;
+    let footnotes: PdfFootnote[] = [];
+    try {
+      footnotes = findFootnotes(this.file, pageIndex);
+    } catch (error) {
+      console.error(`Could not find footnotes on PDF page ${pageIndex + 1}`, error);
+    }
+    this.#footnotes.set(pageIndex, footnotes);
   }
 
   #startOver(): void {
@@ -166,6 +205,7 @@ export class PdfReaderStore {
         const area = this.file.pageBox(pageIndex);
         const source = this.file.renderPage(pageIndex, area, sourceZoom(area, this.settings, screen));
         const page = this.engine.reflow(source, this.settings, screen);
+        this.#findFootnotes(pageIndex);
         this.#pageShapes.set(pageIndex, page.height / page.width);
         this.pages.set(pageIndex, page);
       } catch (error) {

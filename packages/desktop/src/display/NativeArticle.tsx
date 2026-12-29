@@ -1,13 +1,9 @@
-import "@fontsource/noto-serif/400.css";
-import "@fontsource/noto-serif/400-italic.css";
-import "@fontsource/noto-serif/700.css";
-import "@fontsource/noto-serif/700-italic.css";
-import { Drawer, Typography } from "@mantine/core";
 import { type MouseEvent, useMemo, useRef, useState } from "react";
 import { NewTabOpener } from "../platform/NewTabOpener.ts";
 import { useService } from "../ui/hooks.ts";
+import { ArticleText } from "./ArticleText.tsx";
+import { FootnoteDrawer } from "./FootnoteDrawer.tsx";
 import { type Footnote, findFootnote } from "./footnotes.ts";
-import classes from "./NativeArticle.module.css";
 
 /** `html` must already be cleaned. */
 export function NativeArticle({ html }: { html: string }) {
@@ -40,22 +36,18 @@ export function NativeArticle({ html }: { html: string }) {
 
   return (
     <>
-      <Typography className={classes.article} onClick={handleClick}>
+      <ArticleText onClick={handleClick}>
         <article ref={articleRef} dangerouslySetInnerHTML={articleHtml} />
-      </Typography>
-      <Drawer
+      </ArticleText>
+      <FootnoteDrawer
         opened={isFootnoteOpen}
+        marker={footnote?.marker ?? ""}
         onClose={() => setIsFootnoteOpen(false)}
-        position="bottom"
-        title={`Footnote ${footnote?.marker ?? ""}`}
-        closeButtonProps={{ "aria-label": "Close footnote" }}
-        overlayProps={{ backgroundOpacity: 0.2 }}
-        classNames={{ content: classes.footnoteDrawer, header: classes.footnoteHeader }}
       >
-        <Typography className={classes.article} onClick={handleClick}>
+        <ArticleText onClick={handleClick}>
           <div dangerouslySetInnerHTML={{ __html: footnote?.html ?? "" }} />
-        </Typography>
-      </Drawer>
+        </ArticleText>
+      </FootnoteDrawer>
     </>
   );
 }

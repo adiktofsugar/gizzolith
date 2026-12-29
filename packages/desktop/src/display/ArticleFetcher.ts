@@ -12,6 +12,12 @@ function isPdf(response: HttpResponse): boolean {
   return start === PDF_SIGNATURE;
 }
 
+/** Tells from the address alone, before anything is fetched. */
+export function isDocumentAddress(address: string): boolean {
+  const path = URL.parse(address)?.pathname ?? "";
+  return /\.pdf$/i.test(path);
+}
+
 /** Gets a post from its own page, for feeds that don't include all of it. */
 @injectable()
 export class ArticleFetcher {

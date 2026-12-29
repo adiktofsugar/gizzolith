@@ -1,5 +1,5 @@
 import * as mupdf from "mupdf";
-import type { Box } from "./geometry.ts";
+import { type Box, boxAround, type Point } from "./geometry.ts";
 
 export interface PageImage {
   /** RGB, three bytes per pixel. */
@@ -18,7 +18,46 @@ export interface PageWord {
   box: Box;
 }
 
+export interface TextCharacter {
+  text: string;
+  /** In PDF points, like every measurement here. */
+  size: number;
+  baseline: number;
+  box: Box;
+}
+
+export interface TextLine {
+  characters: TextCharacter[];
+  /** Where the largest text sits, ignoring raised and lowered characters. */
+  baseline: number;
+  box: Box;
+}
+
+/** A link to another place in the same document. */
+export interface PageLink {
+  box: Box;
+  target: { pageIndex: number; point: Point };
+}
+
 const WHITE = 255;
+
+function toBox([left, top, right, bottom]: mupdf.Rect): Box {
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+function quadToBox(quad: mupdf.Quad): Box {
+  const xs = [quad[0], quad[2], quad[4], quad[6]];
+  const ys = [quad[1], quad[3], quad[5], quad[7]];
+  return toBox([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+}
+
+function toLine(characters: TextCharacter[]): TextLine {
+  // Spaces can sit on a baseline of their own.
+  const printed = characters.filter((character) => character.text.trim() !== "");
+  const [first] = printed.length > 0 ? printed : characters;
+  const largest = printed.reduce((best, character) => (character.size > best.size ? character : best), first!);
+  return { characters, baseline: largest.baseline, box: boxAround(characters.map((character) => character.box)) };
+}
 
 export class PdfFile {
   readonly pageCount: number;
@@ -53,10 +92,7 @@ export class PdfFile {
   }
 
   pageBox(pageIndex: number): Box {
-    return this.#withPage(pageIndex, (page) => {
-      const [left, top, right, bottom] = page.getBounds();
-      return { x: left, y: top, width: right - left, height: bottom - top };
-    });
+    return this.#withPage(pageIndex, (page) => toBox(page.getBounds()));
   }
 
   renderPage(pageIndex: number, area: Box, zoom: number): PageImage {
@@ -123,6 +159,36 @@ export class PdfFile {
       });
       structuredText.destroy();
       return words;
+    });
+  }
+
+  /** Empty for a scan without a text layer. */
+  pageLines(pageIndex: number): TextLine[] {
+    return this.#withPage(pageIndex, (page) => {
+      const lines: TextLine[] = [];
+      let characters: TextCharacter[] = [];
+      const structuredText = page.toStructuredText("preserve-whitespace");
+      structuredText.walk({
+        onChar(text, [, baseline], _font, size, quad) {
+          characters.push({ text, size, baseline, box: quadToBox(quad) });
+        },
+        endLine() {
+          if (characters.length > 0) lines.push(toLine(characters));
+          characters = [];
+        },
+      });
+      structuredText.destroy();
+      return lines;
+    });
+  }
+
+  pageLinks(pageIndex: number): PageLink[] {
+    return this.#withPage(pageIndex, (page) => {
+      const internalLinks = page.getLinks().filter((link) => !link.isExternal());
+      return internalLinks.map((link) => {
+        const { page: targetPage, x, y } = this.#document.resolveLinkDestination(link);
+        return { box: toBox(link.getBounds()), target: { pageIndex: targetPage, point: { x, y } } };
+      });
     });
   }
 

@@ -7,6 +7,10 @@
   width: 100%;
 }
 
+.canvas[data-tappable] {
+  cursor: zoom-in;
+}
+
 .highlight {
   position: absolute;
   background: rgb(255 200 0 / 40%);

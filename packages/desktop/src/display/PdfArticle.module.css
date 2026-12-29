@@ -4,7 +4,7 @@
   margin-inline: auto;
 }
 
-.settings {
+.toolbar {
   position: sticky;
   top: var(--mantine-spacing-xs);
   z-index: 1;
@@ -26,6 +26,20 @@
 
 .drawnPage {
   padding-bottom: 1rem;
+}
+
+.footnoteMarker {
+  position: absolute;
+  border-radius: 2px;
+  background: rgb(34 139 230 / 20%);
+  box-shadow: 0 0 0 2px rgb(34 139 230 / 20%);
+
+  /* Markers are too small to tap. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -12px;
+  }
 }
 
 .original {

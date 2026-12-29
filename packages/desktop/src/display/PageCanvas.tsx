@@ -1,5 +1,5 @@
 import type { Box, Point } from "@feed-reader/reader-engine";
-import { type MouseEvent, useEffect, useRef } from "react";
+import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 import classes from "./PageCanvas.module.css";
 
 interface PageCanvasProps {
@@ -8,13 +8,25 @@ interface PageCanvasProps {
   /** In image pixels, like the points given to onTap. Scrolled into view when it appears. */
   highlight?: Box;
   onTap?: (point: Point) => void;
+  /** Shown on top of the image. */
+  children?: ReactNode;
+}
+
+/** Keeps something at `box`, in image pixels, whatever size the image is shown at. */
+export function placeOnImage(box: Box, image: ImageData): CSSProperties {
+  return {
+    left: `${(box.x / image.width) * 100}%`,
+    top: `${(box.y / image.height) * 100}%`,
+    width: `${(box.width / image.width) * 100}%`,
+    height: `${(box.height / image.height) * 100}%`,
+  };
 }
 
 function scrollToCenter(element: HTMLElement | null): void {
   element?.scrollIntoView({ block: "center" });
 }
 
-export function PageCanvas({ label, image, highlight, onTap }: PageCanvasProps) {
+export function PageCanvas({ label, image, highlight, onTap, children }: PageCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -38,6 +50,7 @@ export function PageCanvas({ label, image, highlight, onTap }: PageCanvasProps) 
         className={classes.canvas}
         width={image.width}
         height={image.height}
+        data-tappable={onTap ? true : undefined}
         onClick={handleClick}
       />
       {highlight && (
@@ -45,14 +58,10 @@ export function PageCanvas({ label, image, highlight, onTap }: PageCanvasProps) 
           ref={scrollToCenter}
           className={classes.highlight}
           data-testid={`${label} highlight`}
-          style={{
-            left: `${(highlight.x / image.width) * 100}%`,
-            top: `${(highlight.y / image.height) * 100}%`,
-            width: `${(highlight.width / image.width) * 100}%`,
-            height: `${(highlight.height / image.height) * 100}%`,
-          }}
+          style={placeOnImage(highlight, image)}
         />
       )}
+      {children}
     </div>
   );
 }
