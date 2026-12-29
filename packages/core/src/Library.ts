@@ -1,10 +1,10 @@
 import { inject, injectable } from "@needle-di/core";
-import { and, count, desc, eq, gte, isNotNull, isNull, lt, or, type SQL, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, or, type SQL, sql } from "drizzle-orm";
 import { Clock } from "./Clock.ts";
 import { LibraryDatabase } from "./Database.ts";
 import type { ParsedFeed, ParsedPost } from "./FeedParser.ts";
 import type { Excitement } from "./excitement.ts";
-import { event, feed, post, postDone, postLabel, postProgress, postTag } from "./library-schema.ts";
+import { event, feed, post, postContent, postDone, postLabel, postProgress, postTag } from "./library-schema.ts";
 import type { FeedSubscription } from "./opml.ts";
 
 export interface Feed {
@@ -213,6 +213,19 @@ export class Library {
       .where(eq(postTag.postId, postId))
       .orderBy(postTag.name);
     return { ...found, tags: tags.map((tag) => tag.name) };
+  }
+
+  /** Has edited posts prepared again. What was saved for them stays readable until then. */
+  async markContentOutdated(feedId: number, guids: string[]): Promise<void> {
+    if (guids.length === 0) return;
+    const editedPosts = this.database.orm
+      .select({ id: post.id })
+      .from(post)
+      .where(and(eq(post.feedId, feedId), inArray(post.guid, guids)));
+    await this.database.orm
+      .update(postContent)
+      .set({ isOutdated: true, failures: 0 })
+      .where(inArray(postContent.postId, editedPosts));
   }
 
   async recordOpened(postId: number): Promise<void> {

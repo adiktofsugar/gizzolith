@@ -1,12 +1,12 @@
 import { inject, injectable } from "@needle-di/core";
 import { action, computed, observable, observableRef, runInAction } from "mobx";
 import pMap from "p-map";
+import { ContentCache } from "./ContentCache.ts";
 import { FeedFetcher, type FetchedFeed } from "./FeedFetcher.ts";
 import { type Feed, Library } from "./Library.ts";
 import { LibrarySnapshots } from "./LibrarySnapshots.ts";
 import { readOpml, writeOpml } from "./opml.ts";
 import { describeError } from "./plain-text.ts";
-import { PostBodyCache } from "./PostBodyCache.ts";
 import { normalizeFeedAddress } from "./web-address.ts";
 
 const CONCURRENT_FETCHES = 6;
@@ -26,7 +26,7 @@ export class FeedStore {
   constructor(
     private readonly library = inject(Library),
     private readonly fetcher = inject(FeedFetcher),
-    private readonly bodies = inject(PostBodyCache),
+    private readonly contents = inject(ContentCache),
     private readonly snapshots = inject(LibrarySnapshots),
   ) {}
 
@@ -103,7 +103,6 @@ export class FeedStore {
     this.setProgress({ done: 0, total: feeds.length });
     try {
       await pMap(feeds, (feed) => this.refreshOne(feed), { concurrency: CONCURRENT_FETCHES });
-      await this.bodies.evictOldest();
     } finally {
       this.setProgress(null);
       await this.load();
@@ -138,8 +137,9 @@ export class FeedStore {
   }
 
   private async save(feedId: number, fetched: FetchedFeed): Promise<void> {
-    // Bodies go first: saving the validators first would skip a body forever if this step then failed.
-    await this.bodies.store(fetched.url, fetched.parsed.posts);
+    // Content goes first: saving the validators first would skip it forever if this step then failed.
+    const editedGuids = await this.contents.saveFeedContent(fetched.url, fetched.parsed.posts);
+    await this.library.markContentOutdated(feedId, editedGuids);
     await this.library.saveFetchedFeed(feedId, fetched.parsed, fetched.validators);
   }
 

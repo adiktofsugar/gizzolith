@@ -1,4 +1,6 @@
 export { App } from "./App.ts";
+export { ContentCache } from "./ContentCache.ts";
+export { type ContentFileName, ContentFiles, type ContentKey } from "./ContentFiles.ts";
 export { CacheDatabase, Database, LibraryDatabase, type SqlRow, type SqlStatement, type SqlValue } from "./Database.ts";
 export { FeedStore, type RefreshProgress } from "./FeedStore.ts";
 export { DEFAULT_FETCH_TIMEOUT_MS, type FetchOptions, HttpFetcher } from "./HttpFetcher.ts";
@@ -9,7 +11,6 @@ export { type Excitement, EXCITEMENTS } from "./excitement.ts";
 export { LabelingStore, type ReturnPlace } from "./LabelingStore.ts";
 export { LibrarySnapshots } from "./LibrarySnapshots.ts";
 export { describeError } from "./plain-text.ts";
-export { PostBodyCache } from "./PostBodyCache.ts";
 export { PostEditor } from "./PostEditor.ts";
 export { PostListStore, PostListStoreFactory } from "./PostListStore.ts";
 export { TagStore } from "./TagStore.ts";

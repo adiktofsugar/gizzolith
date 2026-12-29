@@ -1,4 +1,4 @@
-import { describeError, Library, PostBodyCache, type PostDetails, PostEditor } from "@feed-reader/core";
+import { describeError, Library, ContentCache, type PostDetails, PostEditor } from "@feed-reader/core";
 import { inject, injectable } from "@needle-di/core";
 import { action, computed, observable, observableRef, runInAction } from "mobx";
 import { ArticleCleaner } from "./ArticleCleaner.ts";
@@ -31,7 +31,7 @@ export class DisplayStore {
 
   constructor(
     private readonly library: Library,
-    private readonly bodies: PostBodyCache,
+    private readonly contents: ContentCache,
     private readonly fetcher: ArticleFetcher,
     private readonly cleaner: ArticleCleaner,
     private readonly editor: PostEditor,
@@ -151,7 +151,7 @@ export class DisplayStore {
     try {
       const post = await this.library.findPost(feedId, postId);
       if (!post) return;
-      const body = await this.bodies.find(post.feedUrl, post.guid);
+      const body = await this.contents.findFeedContent(post);
       const html = this.cleaner.cleanFeedContent(body ?? "", post.url ?? post.feedUrl);
       const hasEmbedded = this.cleaner.hasContent(html);
       runInAction(() => {
@@ -177,13 +177,13 @@ export class DisplayStore {
 export class DisplayStoreFactory {
   constructor(
     private readonly library = inject(Library),
-    private readonly bodies = inject(PostBodyCache),
+    private readonly contents = inject(ContentCache),
     private readonly fetcher = inject(ArticleFetcher),
     private readonly cleaner = inject(ArticleCleaner),
     private readonly editor = inject(PostEditor),
   ) {}
 
   create(): DisplayStore {
-    return new DisplayStore(this.library, this.bodies, this.fetcher, this.cleaner, this.editor);
+    return new DisplayStore(this.library, this.contents, this.fetcher, this.cleaner, this.editor);
   }
 }

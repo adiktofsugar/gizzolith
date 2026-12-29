@@ -74,6 +74,18 @@ export const LIBRARY_MIGRATIONS: Migrations = [
       percent INTEGER NOT NULL
     )`,
   ],
+  [
+    `CREATE TABLE post_content (
+      post_id INTEGER PRIMARY KEY REFERENCES post (id),
+      status TEXT NOT NULL,
+      source TEXT,
+      is_chosen INTEGER NOT NULL DEFAULT 0,
+      word_count INTEGER,
+      problem TEXT,
+      failures INTEGER NOT NULL DEFAULT 0,
+      is_outdated INTEGER NOT NULL DEFAULT 0
+    )`,
+  ],
 ];
 
 export const CACHE_MIGRATIONS: Migrations = [
@@ -87,5 +99,21 @@ export const CACHE_MIGRATIONS: Migrations = [
       PRIMARY KEY (feed_url, guid)
     )`,
     `CREATE INDEX post_body_by_age ON post_body (stored_at)`,
+  ],
+  [
+    `CREATE TABLE content_file (
+      feed_url TEXT NOT NULL,
+      guid TEXT NOT NULL,
+      name TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      used_at INTEGER NOT NULL,
+      PRIMARY KEY (feed_url, guid, name)
+    )`,
+    `CREATE TABLE content_text (
+      feed_url TEXT NOT NULL,
+      guid TEXT NOT NULL,
+      text TEXT NOT NULL,
+      PRIMARY KEY (feed_url, guid)
+    )`,
   ],
 ];

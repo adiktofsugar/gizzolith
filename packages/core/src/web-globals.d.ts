@@ -2,6 +2,7 @@
 
 declare class URL {
   constructor(url: string, base?: string);
+  readonly host: string;
   readonly href: string;
   readonly protocol: string;
 }
@@ -14,4 +15,8 @@ declare class Headers {
 declare class TextDecoder {
   constructor(label?: string);
   decode(input: Uint8Array): string;
+}
+
+declare class TextEncoder {
+  encode(input: string): Uint8Array;
 }

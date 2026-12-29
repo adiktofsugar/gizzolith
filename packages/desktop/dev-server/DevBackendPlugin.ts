@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import envPaths from "env-paths";
 import type { Plugin, ViteDevServer } from "vite";
+import { ContentFolder } from "./ContentFolder.ts";
 import { DevBackend } from "./DevBackend.ts";
 import { SnapshotFolder } from "./SnapshotFolder.ts";
 import { SqliteFile } from "./SqliteFile.ts";
@@ -19,7 +20,8 @@ export class DevBackendPlugin implements Plugin {
     const library = new SqliteFile(join(dataFolder, "library.db"));
     const cache = new SqliteFile(join(dataFolder, "cache.db"));
     const snapshots = new SnapshotFolder(join(dataFolder, "snapshots"), library);
-    const backend = new DevBackend(library, cache, snapshots);
+    const content = new ContentFolder(join(dataFolder, "content"));
+    const backend = new DevBackend(library, cache, content, snapshots);
     server.middlewares.use(backend.middleware);
     server.httpServer?.once("close", () => backend.close());
   }

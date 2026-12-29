@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { FakeClock } from "../../test-support/FakeClock.ts";
+import { FakeContentFiles } from "../../test-support/FakeContentFiles.ts";
 import { FakeHttp } from "../../test-support/FakeHttp.ts";
 import { FakeSnapshots } from "../../test-support/FakeSnapshots.ts";
 import { MigratedDatabases } from "../../test-support/MigratedDatabases.ts";
 import { rssDocument } from "../../test-support/sample-feeds.ts";
+import { ContentCache } from "../ContentCache.ts";
 import { FeedFetcher } from "../FeedFetcher.ts";
 import { FeedParser } from "../FeedParser.ts";
 import { FeedStore } from "../FeedStore.ts";
 import { Library } from "../Library.ts";
-import { PostBodyCache } from "../PostBodyCache.ts";
 
 const ALPHA_URL = "https://a.example/feed";
 const BETA_URL = "https://b.example/feed";
@@ -28,8 +29,8 @@ describe("FeedStore", () => {
     const clock = new FakeClock();
     snapshots = new FakeSnapshots();
     library = new Library(databases.library, clock);
-    const bodies = new PostBodyCache(databases.cache, clock, 1_000_000);
-    store = new FeedStore(library, new FeedFetcher(http, new FeedParser()), bodies, snapshots);
+    const contents = new ContentCache(databases.cache, new FakeContentFiles(), clock);
+    store = new FeedStore(library, new FeedFetcher(http, new FeedParser()), contents, snapshots);
   });
 
   async function postTitles(): Promise<string[]> {

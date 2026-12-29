@@ -1,4 +1,4 @@
-import { HttpResponse, type Library, type PostBodyCache, type PostEditor } from "@feed-reader/core";
+import { HttpResponse, type Library, type ContentCache, type PostEditor } from "@feed-reader/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ArticleCleaner } from "../ArticleCleaner.ts";
 import { ArticleFetcher } from "../ArticleFetcher.ts";
@@ -43,7 +43,7 @@ describe("DisplayStore", () => {
     findPost.mockResolvedValue(POST);
     store = new DisplayStore(
       { findPost, recordOpened } as unknown as Library,
-      { find: findBody } as unknown as PostBodyCache,
+      { findFeedContent: findBody } as unknown as ContentCache,
       new ArticleFetcher({ get }),
       new ArticleCleaner(),
       { saveReadPercent, resetReadPercent } as unknown as PostEditor,

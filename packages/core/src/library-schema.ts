@@ -1,5 +1,6 @@
 import { index, integer, primaryKey, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
 import { desc } from "drizzle-orm";
+import { CONTENT_SOURCES, SAVED_CONTENT_STATUSES } from "./post-content.ts";
 import { EXCITEMENTS } from "./excitement.ts";
 
 // Migrations create these tables, so a change here needs a new entry in migrations.ts.
@@ -86,4 +87,21 @@ export const postProgress = sqliteTable("post_progress", {
     .references(() => post.id),
   /** The furthest anyone has read, out of 100. */
   percent: integer("percent").notNull(),
+});
+
+/** What a post's main content turned out to be. The content itself is in the cache. */
+export const postContent = sqliteTable("post_content", {
+  postId: integer("post_id")
+    .primaryKey()
+    .references(() => post.id),
+  status: text("status", { enum: SAVED_CONTENT_STATUSES }).notNull(),
+  source: text("source", { enum: CONTENT_SOURCES }),
+  /** Whether the reader picked the source, which then isn't ours to change. */
+  isChosen: integer("is_chosen", { mode: "boolean" }).notNull().default(false),
+  wordCount: integer("word_count"),
+  problem: text("problem"),
+  /** Failures in a row that trying again is unlikely to fix. */
+  failures: integer("failures").notNull().default(0),
+  /** The feed's version has been edited since. */
+  isOutdated: integer("is_outdated", { mode: "boolean" }).notNull().default(false),
 });

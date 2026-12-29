@@ -1,6 +1,7 @@
-import { CacheDatabase, HttpFetcher, LibraryDatabase, LibrarySnapshots } from "@feed-reader/core";
+import { CacheDatabase, ContentFiles, HttpFetcher, LibraryDatabase, LibrarySnapshots } from "@feed-reader/core";
 import { type Container, defineProviders } from "@needle-di/core";
 import { DevServerClient } from "./DevServerClient.ts";
+import { DevServerContentFiles } from "./DevServerContentFiles.ts";
 import { DevServerDatabase } from "./DevServerDatabase.ts";
 import { DevServerHttpFetcher } from "./DevServerHttpFetcher.ts";
 import { DevServerSnapshots } from "./DevServerSnapshots.ts";
@@ -16,6 +17,7 @@ function connectDatabase(name: "library" | "cache") {
 export const browserProviders = defineProviders(
   { provide: LibraryDatabase, useFactory: connectDatabase("library") },
   { provide: CacheDatabase, useFactory: connectDatabase("cache") },
+  { provide: ContentFiles, useClass: DevServerContentFiles },
   { provide: HttpFetcher, useClass: DevServerHttpFetcher },
   { provide: LibrarySnapshots, useClass: DevServerSnapshots },
 );
