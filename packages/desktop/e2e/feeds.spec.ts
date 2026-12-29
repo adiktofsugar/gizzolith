@@ -54,7 +54,7 @@ test("add feeds, refresh, filter, open, and manage a feed", async ({ page, conte
     await page.getByRole("link", { name: "Compost basics" }).click();
     await expect(page.getByRole("heading", { name: "Compost basics" })).toBeVisible();
     const newTab = context.waitForEvent("page");
-    await page.getByRole("link", { name: "Open original" }).click();
+    await page.getByRole("link", { name: "View on site" }).click();
     await expect((await newTab).getByRole("heading")).toHaveText("Compost basics");
     await page.getByRole("link", { name: "Back to posts" }).click();
     await expect(postTitles(page)).toHaveText(["Winter mulch", "Compost basics", "Pruning roses"]);

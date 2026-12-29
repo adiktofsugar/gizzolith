@@ -1,13 +1,12 @@
 # Display a Post
 
-`/display/<feedId>/<postId>` shows a post. The browser lays out HTML posts, and PDFs go through k2pdfopt, which reflows them into one long scroll. Tapping a PDF opens the original page at that spot.
+`/display/<feedId>/<postId>` shows a post. It starts with the content embedded in the feed, and the post's own web page is fetched in the background. A switch under the title changes between them. Without embedded content, it goes straight to the web page. The browser lays out HTML posts, and PDFs go through k2pdfopt, which reflows them into one long scroll. Tapping a PDF opens the original page at that spot.
 
 ## Next
 
 Decide which of these matter:
 
 - Articles fetched from a post's page aren't saved, so they're downloaded again each time.
-- Remove the "Load full article" button. Posts the feed cuts short are already fetched when opened. Keep the retry shown when a fetch fails.
 - Move the parts of displaying a post that aren't UI into core, most likely when fetched articles get saved:
   - `ArticleFetcher` and `DisplayStore` move. `DisplayStore` reads `URL.pathname`, which core's `web-globals.d.ts` would need.
   - `ArticleCleaner` stays in desktop because it needs a DOM. Core gets an abstract class for it, like `HttpFetcher`.

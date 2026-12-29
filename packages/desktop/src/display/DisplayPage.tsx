@@ -1,5 +1,6 @@
 import { DEFAULT_FETCH_TIMEOUT_MS, type PostDetails } from "@feed-reader/core";
-import { Alert, Anchor, Button, Container, Group, NumberInput, Stack, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Button, Container, Group, Loader, NumberInput, Stack, Switch, Text, Title } from "@mantine/core";
+import { IconAlertTriangle, IconArrowUpRight } from "@tabler/icons-react";
 import { observer } from "mobx-react-lite";
 import { type FormEvent, lazy, Suspense, useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
@@ -16,7 +17,25 @@ const PdfArticle = lazy(async () => {
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
 
-function PostHeading({ post }: { post: PostDetails }) {
+const FETCH_PROBLEM_TITLE = "Couldn't load the site version";
+
+const ModeSwitch = observer(function ModeSwitch({ store }: { store: DisplayStore }) {
+  if (!store.canSwitch) return null;
+  const hasProblem = store.fetchProblem !== null;
+  const problemIcon = hasProblem && <IconAlertTriangle size={10} color="var(--mantine-color-orange-7)" />;
+  return (
+    <Switch
+      size="xs"
+      label={hasProblem ? FETCH_PROBLEM_TITLE : "Site version"}
+      thumbIcon={store.isFetching ? <Loader size={8} /> : problemIcon}
+      disabled={store.isFetching}
+      checked={store.mode === "remote"}
+      onChange={(event) => store.show(event.currentTarget.checked ? "remote" : "embedded")}
+    />
+  );
+});
+
+function PostHeading({ post, store }: { post: PostDetails; store: DisplayStore }) {
   const external = useService(NewTabOpener);
   const { url } = post;
   return (
@@ -43,9 +62,10 @@ function PostHeading({ post }: { post: PostDetails }) {
               external.open(url);
             }}
           >
-            Open original
+            View on site <IconArrowUpRight size={14} style={{ verticalAlign: "middle" }} />
           </Anchor>
         )}
+        <ModeSwitch store={store} />
       </Group>
     </div>
   );
@@ -55,8 +75,7 @@ const MAX_TIMEOUT_SECONDS = 600;
 
 const FetchProblem = observer(function FetchProblem({ store }: { store: DisplayStore }) {
   const [timeoutSeconds, setTimeoutSeconds] = useState<number | string>(DEFAULT_FETCH_TIMEOUT_MS / 1000);
-  const retry = useReportedAction((timeoutMs: number) => store.loadFullArticle(timeoutMs));
-  if (store.fetchProblem === null) return null;
+  const retry = useReportedAction((timeoutMs: number) => store.fetchRemote(timeoutMs));
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -64,51 +83,64 @@ const FetchProblem = observer(function FetchProblem({ store }: { store: DisplayS
   }
 
   return (
-    <Alert color="yellow" title="Couldn't load the full article">
+    <Alert color="yellow" title={FETCH_PROBLEM_TITLE}>
       <Stack gap="xs">
         {store.fetchProblem}
-        {!store.hasFetchedPage && (
-          <form onSubmit={submit}>
-            <Group align="end" gap="xs">
-              <NumberInput
-                label="Timeout (seconds)"
-                size="xs"
-                w={130}
-                min={1}
-                max={MAX_TIMEOUT_SECONDS}
-                allowDecimal={false}
-                required
-                withAsterisk={false}
-                value={timeoutSeconds}
-                onChange={setTimeoutSeconds}
-              />
-              <Button type="submit" variant="default" size="xs" loading={retry.isRunning}>
-                Retry
-              </Button>
-            </Group>
-          </form>
-        )}
+        <form onSubmit={submit}>
+          <Group align="end" gap="xs">
+            <NumberInput
+              label="Timeout (seconds)"
+              size="xs"
+              w={130}
+              min={1}
+              max={MAX_TIMEOUT_SECONDS}
+              allowDecimal={false}
+              required
+              withAsterisk={false}
+              value={timeoutSeconds}
+              onChange={setTimeoutSeconds}
+            />
+            <Button type="submit" variant="default" size="xs" loading={store.isFetching}>
+              Retry
+            </Button>
+          </Group>
+        </form>
       </Stack>
     </Alert>
   );
 });
 
-const FullArticleButton = observer(function FullArticleButton({ store }: { store: DisplayStore }) {
-  const load = useReportedAction(() => store.loadFullArticle());
-  const isRetryShown = store.fetchProblem !== null;
-  if (!store.post?.url || store.hasFetchedPage || isRetryShown) return null;
+const EndOfEmbedded = observer(function EndOfEmbedded({ store }: { store: DisplayStore }) {
+  if (store.mode !== "embedded" || !store.canSwitch) return null;
+  const hasProblem = store.fetchProblem !== null;
   return (
-    <Button variant="default" size="compact-sm" loading={load.isRunning} onClick={load.run}>
-      Load full article
-    </Button>
+    <Group justify="center">
+      <Button
+        variant="default"
+        size="compact-sm"
+        leftSection={hasProblem && <IconAlertTriangle size={14} />}
+        loading={store.isFetching}
+        onClick={() => store.show("remote")}
+      >
+        {hasProblem ? FETCH_PROBLEM_TITLE : "Show site version"}
+      </Button>
+    </Group>
   );
 });
 
 const Article = observer(function Article({ store }: { store: DisplayStore }) {
-  const { content } = store;
+  const { content, mode } = store;
+  if (mode === "remote" && store.fetchProblem !== null) return <FetchProblem store={store} />;
+  if (!content && store.isFetching) return <Text c="dimmed">Loading...</Text>;
   if (!content) return <Text c="dimmed">This post has no text to show here.</Text>;
-  if (content.kind === "pdf") return <PdfArticle contents={content.contents} />;
-  return <NativeArticle html={content.html} />;
+  if (content.kind === "pdf") {
+    return (
+      <Suspense>
+        <PdfArticle contents={content.contents} />
+      </Suspense>
+    );
+  }
+  return <NativeArticle key={mode} html={content.html} />;
 });
 
 const Display = observer(function Display({ feedId, postId }: { feedId: number; postId: number }) {
@@ -124,15 +156,12 @@ const Display = observer(function Display({ feedId, postId }: { feedId: number; 
   if (!post) return isLoaded ? <Text>This post doesn't exist.</Text> : null;
   return (
     <Stack>
-      <PostHeading post={post} />
-      <FetchProblem store={store} />
+      <PostHeading post={post} store={store} />
       {isLoaded ? (
-        <Suspense>
+        <>
           <Article store={store} />
-          <Group justify="center">
-            <FullArticleButton store={store} />
-          </Group>
-        </Suspense>
+          <EndOfEmbedded store={store} />
+        </>
       ) : (
         <Text c="dimmed">Loading...</Text>
       )}

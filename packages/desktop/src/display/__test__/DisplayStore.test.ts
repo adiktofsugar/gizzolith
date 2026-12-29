@@ -49,29 +49,83 @@ describe("DisplayStore", () => {
 
   it.each([
     ["a full post", `<p>${LONG_TEXT}</p>`],
+    ["a teaser", "<p>A summary</p>"],
     ["a post that's only a picture", `<img src="https://a.example/comic.png">`],
-  ])("shows %s from the feed without fetching its page", async (_description, body) => {
-    findBody.mockResolvedValue(body);
-    await store.open(7, 1);
-    expect(shownHtml()).toBeTruthy();
-    expect(get).not.toHaveBeenCalled();
-  });
-
-  it.each([null, `<p><a href="https://a.example/one">Read more</a></p>`])("fetches the article when the feed has %s", async (body) => {
+  ])("keeps showing %s from the feed after fetching its page", async (_description, body) => {
     findBody.mockResolvedValue(body);
     get.mockResolvedValue(respond(ARTICLE_PAGE));
     await store.open(7, 1);
+    expect(store.mode).toBe("embedded");
+    expect(shownHtml()).toBeTruthy();
+    expect(store.remote).not.toBeNull();
+    expect(store.canSwitch).toBe(true);
+  });
+
+  it.each([null, "<p> </p>"])("goes straight to the page when the feed has %s", async (body) => {
+    findBody.mockResolvedValue(body);
+    get.mockResolvedValue(respond(ARTICLE_PAGE));
+    await store.open(7, 1);
+    expect(store.mode).toBe("remote");
+    expect(store.canSwitch).toBe(false);
     expect(shownHtml()).toContain("The whole story");
     expect(shownHtml()).toContain(`href="https://a.example/more"`);
     expect(shownHtml()).not.toContain("Menu");
+
+    store.show("embedded");
+    expect(store.mode).toBe("remote");
   });
 
-  it("keeps the feed's version and says why when the page can't be fetched", async () => {
+  it("shows the feed's version while the page is still being fetched", async () => {
+    findBody.mockResolvedValue("<p>A summary</p>");
+    const response = Promise.withResolvers<HttpResponse>();
+    get.mockReturnValue(response.promise);
+    const opening = store.open(7, 1);
+    await vi.waitFor(() => expect(store.isFetching).toBe(true));
+    expect(store.isLoaded).toBe(true);
+    expect(shownHtml()).toContain("A summary");
+
+    response.resolve(respond(ARTICLE_PAGE));
+    await opening;
+    expect(store.isFetching).toBe(false);
+    expect(shownHtml()).toContain("A summary");
+  });
+
+  it("switches between versions without fetching again", async () => {
+    findBody.mockResolvedValue("<p>A summary</p>");
+    get.mockResolvedValue(respond(ARTICLE_PAGE));
+    await store.open(7, 1);
+    store.show("remote");
+    expect(shownHtml()).toContain("The whole story");
+    store.show("embedded");
+    expect(shownHtml()).toContain("A summary");
+    store.show("remote");
+    expect(shownHtml()).toContain("The whole story");
+    expect(get).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["has the same content", ARTICLE_PAGE],
+    ["has no article", "<html><body></body></html>"],
+  ])("stays on the feed's version when the page %s", async (_description, page) => {
+    findBody.mockResolvedValue(new ArticleCleaner().extractArticle(ARTICLE_PAGE, POST.url));
+    get.mockResolvedValue(respond(page));
+    await store.open(7, 1);
+    store.show("remote");
+    expect(store.mode).toBe("embedded");
+    expect(store.canSwitch).toBe(false);
+  });
+
+  it("says why the page can't be fetched, and can go back to the feed's version", async () => {
     findBody.mockResolvedValue("<p>A summary</p>");
     get.mockResolvedValue(respond("", 403));
     await store.open(7, 1);
-    expect(shownHtml()).toContain("A summary");
+    expect(store.mode).toBe("embedded");
+    store.show("remote");
+    expect(store.mode).toBe("remote");
     expect(store.fetchProblem).toBe("The site answered with HTTP 403");
+
+    store.show("embedded");
+    expect(shownHtml()).toContain("A summary");
   });
 
   it("clears the problem when retrying with a longer timeout works", async () => {
@@ -81,18 +135,26 @@ describe("DisplayStore", () => {
     expect(store.fetchProblem).toBe("The site took too long to answer");
 
     get.mockResolvedValue(respond(ARTICLE_PAGE));
-    await store.loadFullArticle(60_000);
+    await store.fetchRemote(60_000);
     expect(get).toHaveBeenLastCalledWith(POST.url, { timeoutMs: 60_000 });
     expect(store.fetchProblem).toBeNull();
     expect(shownHtml()).toContain("The whole story");
   });
 
-  it.each(["https://a.example/one", "https://a.example/paper.pdf"])("shows a PDF found at %s", async (url) => {
-    findPost.mockResolvedValue({ ...POST, url });
-    findBody.mockResolvedValue(url.endsWith(".pdf") ? `<p>${LONG_TEXT}</p>` : null);
+  it("shows a PDF found at the post's address", async () => {
+    findBody.mockResolvedValue(null);
     get.mockResolvedValue(respond("%PDF-1.4 ..."));
     await store.open(7, 1);
     expect(store.content?.kind).toBe("pdf");
+  });
+
+  it("offers no switch for a post without an address", async () => {
+    findPost.mockResolvedValue({ ...POST, url: null });
+    findBody.mockResolvedValue("<p>A summary</p>");
+    await store.open(7, 1);
+    expect(shownHtml()).toContain("A summary");
+    expect(store.canSwitch).toBe(false);
+    expect(get).not.toHaveBeenCalled();
   });
 
   it("records the post as opened once, however often it's asked to open", async () => {

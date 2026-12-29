@@ -18,6 +18,10 @@ async function openPost(page: Page, title: string): Promise<void> {
   await expect(page.getByRole("heading", { name: title, level: 1 }).first()).toBeVisible();
 }
 
+async function showSiteVersion(page: Page): Promise<void> {
+  await page.getByRole("switch", { name: "Site version" }).click();
+}
+
 test("read a post natively", async ({ page, context }) => {
   await openPost(page, "Full essay");
   const article = page.getByRole("article");
@@ -47,14 +51,41 @@ test("read a footnote without losing the place", async ({ page }) => {
   await expect(reference).toBeInViewport();
 });
 
-test("fetch the article when the feed only teases it", async ({ page }) => {
+test("switch between the feed's version and the web page's", async ({ page }) => {
   await openPost(page, "Teaser");
-  await expect(page.getByRole("article").first()).toContainText("The rest of the story.");
+  const article = page.getByRole("article").first();
+  await expect(article).toContainText("Read more");
+  await page.getByRole("button", { name: "Show site version" }).click();
+  await expect(article).toContainText("The rest of the story.");
   await expect(page.getByText("Site menu")).toBeHidden();
+
+  await page.screenshot({ path: test.info().outputPath("site-version.png") });
+
+  await page.getByRole("switch", { name: "Site version" }).click();
+  await expect(article).toContainText("Read more");
+});
+
+test("go straight to the web page when the feed has no content", async ({ page }) => {
+  await openPost(page, "Bare link");
+  await expect(page.getByRole("article").first()).toContainText("The rest of the story.");
+  await expect(page.getByRole("switch")).toHaveCount(0);
+});
+
+test("hide the switch when the web page has the same content", async ({ page }) => {
+  const fetched = page.waitForResponse((response) => (response.request().postData() ?? "").includes("/posts/full"));
+  await openPost(page, "Full essay");
+  await fetched;
+  await expect(page.getByRole("article").first()).toContainText("It begins");
+  await expect(page.getByRole("switch")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Show site version" })).toBeHidden();
 });
 
 test("say why an article couldn't be fetched, and retry with another timeout", async ({ page }) => {
   await openPost(page, "Unreliable");
+  const problemButton = page.getByRole("button", { name: "Couldn't load the site version" });
+  await expect(problemButton).toBeVisible();
+  await expect(page.getByRole("alert")).toBeHidden();
+  await problemButton.click();
   const problem = page.getByRole("alert");
   await expect(problem).toContainText("other side closed");
 
@@ -72,12 +103,14 @@ test("say why an article couldn't be fetched, and retry with another timeout", a
 
 test("say why a PDF can't be shown", async ({ page }) => {
   await openPost(page, "Damaged paper");
+  await showSiteVersion(page);
   const problem = page.getByRole("alert").filter({ hasText: "Couldn't show this PDF" });
   await expect(problem).toContainText("The file is damaged or incomplete");
 });
 
 test("scroll through a PDF, and open the original of a tapped word", async ({ page }) => {
   await openPost(page, "Paper");
+  await showSiteVersion(page);
   await expect(page.getByRole("img", { name: "Page 1", exact: true })).toBeVisible();
 
   const lastPage = page.getByRole("img", { name: `Page ${LIBRARY_PDF_PAGES}`, exact: true });
@@ -101,6 +134,7 @@ test("scroll through a PDF, and open the original of a tapped word", async ({ pa
 
 test("keep the place in a PDF when the text size changes", async ({ page }) => {
   await openPost(page, "Paper");
+  await showSiteVersion(page);
   const secondPage = page.getByRole("img", { name: "Page 2", exact: true });
   await expect(async () => {
     await page.mouse.wheel(0, 300);

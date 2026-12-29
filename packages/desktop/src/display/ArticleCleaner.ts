@@ -47,6 +47,17 @@ const FEED_OPTIONS: DefuddleOptions = {
   removeContentPatterns: false,
 };
 
+// Pages add bits like bylines and captions around the same article.
+const MAX_NEW_WORD_SHARE = 0.02;
+
+function findWords(element: Element): string[] {
+  return element.textContent.match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+function hasMedia(element: Element): boolean {
+  return element.querySelector("img, video, audio, svg") !== null;
+}
+
 /** Turns HTML from a feed or a web page into plain article markup that's safe to show. */
 @injectable()
 export class ArticleCleaner {
@@ -67,13 +78,28 @@ export class ArticleCleaner {
     return this.clean(parse(html), pageUrl, { ...SHARED_OPTIONS, url: pageUrl });
   }
 
-  textLength(html: string): number {
-    const text = parse(html).body.textContent ?? "";
-    return text.replace(/\s+/g, " ").trim().length;
+  hasContent(html: string): boolean {
+    const { body } = parse(html);
+    return findWords(body).length > 0 || hasMedia(body);
   }
 
-  hasMedia(html: string): boolean {
-    return parse(html).querySelector("img, video, audio, svg") !== null;
+  /** Whether someone who has read `shown` would find nothing new in `candidate`. */
+  addsNothing(candidate: string, shown: string): boolean {
+    const candidateBody = parse(candidate).body;
+    const shownBody = parse(shown).body;
+    if (hasMedia(candidateBody) && !hasMedia(shownBody)) return false;
+
+    const unmatched = new Map<string, number>();
+    for (const word of findWords(shownBody)) unmatched.set(word, (unmatched.get(word) ?? 0) + 1);
+
+    const candidateWords = findWords(candidateBody);
+    let newWords = 0;
+    for (const word of candidateWords) {
+      const available = unmatched.get(word) ?? 0;
+      if (available > 0) unmatched.set(word, available - 1);
+      else newWords += 1;
+    }
+    return newWords <= candidateWords.length * MAX_NEW_WORD_SHARE;
   }
 
   private clean(document: Document, address: string, options: DefuddleOptions): string {

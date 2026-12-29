@@ -27,6 +27,7 @@ function essaysFeed(): string {
   const items = [
     item("Full essay", "/posts/full", ESSAY),
     item("Teaser", "/essays/teaser", `<p><a href="/essays/teaser">Read more</a></p>`),
+    item("Bare link", "/essays/teaser?bare", ""),
     item("Unreliable", "/essays/unreliable", `<p><a href="/essays/unreliable">Read more</a></p>`),
     item("Damaged paper", "/damaged.pdf", "<p>A paper</p>"),
     item("Paper", "/paper.pdf", "<p>A paper</p>"),
@@ -42,6 +43,8 @@ const pages: Record<string, () => string | Uint8Array> = {
   "/essays/teaser": () =>
     `<html><head><title>Teaser</title></head><body><nav>Site menu</nav><article><h1>Teaser</h1>
       ${`<p>The rest of the story. ${LONG_PARAGRAPH}</p>`.repeat(5)}</article></body></html>`,
+  "/essays/teaser?bare": () => pages["/essays/teaser"]!(),
+  "/posts/full": () => `<html><head><title>Full essay</title></head><body><article>${ESSAY}</article></body></html>`,
   "/leaf.svg": () => LEAF,
   "/paper.pdf": () => LIBRARY_PDF.pdf,
   "/damaged.pdf": () => LIBRARY_PDF.pdf.subarray(0, LIBRARY_PDF.pdf.length / 2),
