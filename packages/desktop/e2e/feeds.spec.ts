@@ -14,7 +14,7 @@ function postTitles(page: Page) {
 
 test("add feeds, refresh, filter, open, and manage a feed", async ({ page, context, request }) => {
   await request.get(`${FIXTURE_ORIGIN}/reset`);
-  await page.goto("/");
+  await page.goto("/posts");
   await expect(page.getByText("Add a feed to get started.")).toBeVisible();
 
   await test.step("report an address with no feed", async () => {

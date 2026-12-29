@@ -1,5 +1,5 @@
 import { inject, injectable } from "@needle-di/core";
-import { observable, observableRef, runInAction } from "mobx";
+import { compareStructural, observable, observableRef, runInAction } from "mobx";
 import { Library, type Post, type PostFilter } from "./Library.ts";
 
 const PAGE_SIZE = 100;
@@ -16,7 +16,7 @@ export class PostListStore {
   constructor(private readonly library: Library) {}
 
   async show(filter: PostFilter): Promise<void> {
-    const isSameFilter = filter.text === this.filter.text && filter.feedId === this.filter.feedId;
+    const isSameFilter = compareStructural(filter, this.filter);
     if (!isSameFilter) this.limit = PAGE_SIZE;
     this.filter = filter;
     await this.reload();

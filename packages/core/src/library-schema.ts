@@ -1,5 +1,6 @@
-import { index, integer, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
 import { desc } from "drizzle-orm";
+import { EXCITEMENTS } from "./excitement.ts";
 
 // Migrations create these tables, so a change here needs a new entry in migrations.ts.
 
@@ -39,11 +40,50 @@ export const post = sqliteTable(
   ],
 );
 
-export const event = sqliteTable("event", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const event = sqliteTable(
+  "event",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    postId: integer("post_id")
+      .notNull()
+      .references(() => post.id),
+    kind: text("kind", { enum: ["opened"] }).notNull(),
+    occurredAt: integer("occurred_at").notNull(),
+  },
+  (table) => [index("event_by_post").on(table.postId, table.occurredAt)],
+);
+
+export const postLabel = sqliteTable("post_label", {
   postId: integer("post_id")
-    .notNull()
+    .primaryKey()
     .references(() => post.id),
-  kind: text("kind", { enum: ["opened"] }).notNull(),
-  occurredAt: integer("occurred_at").notNull(),
+  excitement: text("excitement", { enum: EXCITEMENTS }).notNull(),
+  labeledAt: integer("labeled_at").notNull(),
+});
+
+/** Posts put away for good. Opening a post doesn't add it here. */
+export const postDone = sqliteTable("post_done", {
+  postId: integer("post_id")
+    .primaryKey()
+    .references(() => post.id),
+  doneAt: integer("done_at").notNull(),
+});
+
+export const postTag = sqliteTable(
+  "post_tag",
+  {
+    postId: integer("post_id")
+      .notNull()
+      .references(() => post.id),
+    name: text("name").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.postId, table.name] }), index("post_tag_by_name").on(table.name)],
+);
+
+export const postProgress = sqliteTable("post_progress", {
+  postId: integer("post_id")
+    .primaryKey()
+    .references(() => post.id),
+  /** The furthest anyone has read, out of 100. */
+  percent: integer("percent").notNull(),
 });

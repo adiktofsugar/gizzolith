@@ -83,6 +83,10 @@ export class ArticleCleaner {
     return findWords(body).length > 0 || hasMedia(body);
   }
 
+  countWords(html: string): number {
+    return findWords(parse(html).body).length;
+  }
+
   /** Whether someone who has read `shown` would find nothing new in `candidate`. */
   addsNothing(candidate: string, shown: string): boolean {
     const candidateBody = parse(candidate).body;

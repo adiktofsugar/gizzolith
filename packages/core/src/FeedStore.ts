@@ -50,6 +50,11 @@ export class FeedStore {
     });
   }
 
+  /** Makes lists reload after something other than a feed changed what they show. */
+  @action reportPostsChanged(): void {
+    this.revision += 1;
+  }
+
   async addFeed(input: string): Promise<Feed> {
     const fetched = await this.fetcher.find(input);
     const alreadyAdded = this.feeds.find((feed) => feed.url === fetched.url);

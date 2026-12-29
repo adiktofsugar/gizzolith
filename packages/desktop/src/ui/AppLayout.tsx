@@ -8,7 +8,20 @@ import { AddFeedDialog } from "./AddFeedDialog.tsx";
 import { AllPostsPage } from "./AllPostsPage.tsx";
 import { FeedPage } from "./FeedPage.tsx";
 import { FeedsPage } from "./FeedsPage.tsx";
+import { HistoryPage } from "./HistoryPage.tsx";
+import { InboxPage } from "./InboxPage.tsx";
+import { PrioritiesPage } from "./PrioritiesPage.tsx";
+import { TagPage, TagsPage } from "./TagsPage.tsx";
 import { useReportedAction, useService } from "./hooks.ts";
+
+const PAGES = [
+  { address: "/", name: "Inbox" },
+  { address: "/priorities", name: "Priorities" },
+  { address: "/tags", name: "Tags" },
+  { address: "/posts", name: "Posts" },
+  { address: "/history", name: "History" },
+  { address: "/feeds", name: "Feeds" },
+];
 
 const RefreshButton = observer(function RefreshButton() {
   const store = useService(FeedStore);
@@ -32,12 +45,11 @@ export function AppLayout() {
     <Container size="md" py="md">
       <Group component="header" justify="space-between" mb="md">
         <Group component="nav">
-          <Anchor component={Link} to="/" fw={600}>
-            Posts
-          </Anchor>
-          <Anchor component={Link} to="/feeds" fw={600}>
-            Feeds
-          </Anchor>
+          {PAGES.map(({ address, name }) => (
+            <Anchor key={address} component={Link} to={address} fw={600}>
+              {name}
+            </Anchor>
+          ))}
         </Group>
         <Group gap="xs">
           <RefreshButton />
@@ -48,7 +60,12 @@ export function AppLayout() {
       </Group>
       <main>
         <Routes>
-          <Route path="/" element={<AllPostsPage />} />
+          <Route path="/" element={<InboxPage />} />
+          <Route path="/priorities" element={<PrioritiesPage />} />
+          <Route path="/tags" element={<TagsPage />} />
+          <Route path="/tags/:tag" element={<TagPage />} />
+          <Route path="/posts" element={<AllPostsPage />} />
+          <Route path="/history" element={<HistoryPage />} />
           <Route path="/feeds" element={<FeedsPage />} />
           <Route path="/feeds/:feedId" element={<FeedPage />} />
           <Route path="*" element="Page not found" />

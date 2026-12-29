@@ -1,0 +1,28 @@
+import { expect, it } from "vitest";
+import { FakeSnapshots } from "../../test-support/FakeSnapshots.ts";
+import { InMemoryDatabase } from "../../test-support/InMemoryDatabase.ts";
+import { LIBRARY_MIGRATIONS } from "../migrations.ts";
+import { Migrator } from "../Migrator.ts";
+
+const LAST_VERSION_WITH_CATEGORIES = 3;
+
+it("turns each level of a post's category into a tag, keeping its excitement", async () => {
+  const library = new InMemoryDatabase();
+  const cache = new InMemoryDatabase();
+  const oldMigrations = LIBRARY_MIGRATIONS.slice(0, LAST_VERSION_WITH_CATEGORIES);
+  await new Migrator(library, cache, new FakeSnapshots(), oldMigrations).migrate();
+  await library.batch([
+    { sql: "INSERT INTO feed (id, url, title, added_at) VALUES (1, 'https://a.example', 'A', 0)" },
+    {
+      sql: `INSERT INTO post (id, feed_id, guid, title, first_seen_at, sort_at)
+        VALUES (1, 1, 'a', 'A', 0, 0), (2, 1, 'b', 'B', 0, 0)`,
+    },
+    { sql: "INSERT INTO post_label VALUES (1, 'high', 'learn', 5), (2, 'low', 'keep-up/tech', 6)" },
+  ]);
+
+  await new Migrator(library, cache, new FakeSnapshots()).migrate();
+  const tags = await library.query({ sql: "SELECT post_id, name FROM post_tag ORDER BY post_id, name" });
+  expect(tags).toEqual([[1, "learn"], [2, "keep up"], [2, "tech"]]);
+  const labels = await library.query({ sql: "SELECT * FROM post_label ORDER BY post_id" });
+  expect(labels).toEqual([[1, "high", 5], [2, "low", 6]]);
+});

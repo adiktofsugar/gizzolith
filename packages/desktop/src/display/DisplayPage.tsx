@@ -1,12 +1,17 @@
 import { DEFAULT_FETCH_TIMEOUT_MS, type PostDetails } from "@feed-reader/core";
 import { Alert, Anchor, Button, Container, Group, Loader, NumberInput, Stack, Switch, Text, Title } from "@mantine/core";
-import { IconAlertTriangle, IconArrowUpRight } from "@tabler/icons-react";
+import { IconAlertTriangle, IconArrowUpRight, IconRotate } from "@tabler/icons-react";
 import { observer } from "mobx-react-lite";
-import { type FormEvent, lazy, Suspense, useEffect, useState } from "react";
-import { Link, useLocation, useParams } from "react-router";
+import { type CSSProperties, type FormEvent, lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { NewTabOpener } from "../platform/NewTabOpener.ts";
 import { useReportedAction, useService } from "../ui/hooks.ts";
+import { DoneButton } from "../ui/DoneButton.tsx";
+import { PostTitleMenu } from "../ui/PostTitleMenu.tsx";
+import { DisplayFooter } from "./DisplayFooter.tsx";
+import classes from "./DisplayPage.module.css";
 import { type DisplayStore, DisplayStoreFactory } from "./DisplayStore.ts";
+import { HEADER_HEIGHT } from "./header-height.ts";
 import { NativeArticle } from "./NativeArticle.tsx";
 
 // MuPDF is a 10 MB download that most posts don't need.
@@ -40,7 +45,10 @@ function PostHeading({ post, store }: { post: PostDetails; store: DisplayStore }
   const { url } = post;
   return (
     <div>
-      <Title order={1}>{post.title}</Title>
+      <Group justify="space-between" align="flex-start" wrap="nowrap">
+        <Title order={1}>{post.title}</Title>
+        <PostTitleMenu post={post} onCleared={() => store.refreshPost()} />
+      </Group>
       <Group gap="xs">
         <Anchor component={Link} to={`/feeds/${post.feedId}`} size="sm" c="dimmed">
           {post.feedTitle}
@@ -130,22 +138,57 @@ const EndOfEmbedded = observer(function EndOfEmbedded({ store }: { store: Displa
 
 const Article = observer(function Article({ store }: { store: DisplayStore }) {
   const { content, mode } = store;
+  const recordRead = useCallback(
+    (fraction: number) => {
+      const isAtStart = window.scrollY === 0;
+      if (store.hasReset && isAtStart) return;
+      store.recordRead(mode, fraction);
+    },
+    [store, mode],
+  );
   if (mode === "remote" && store.fetchProblem !== null) return <FetchProblem store={store} />;
   if (!content && store.isFetching) return <Text c="dimmed">Loading...</Text>;
   if (!content) return <Text c="dimmed">This post has no text to show here.</Text>;
   if (content.kind === "pdf") {
     return (
       <Suspense>
-        <PdfArticle contents={content.contents} />
+        <PdfArticle contents={content.contents} onRead={recordRead} />
       </Suspense>
     );
   }
-  return <NativeArticle key={mode} html={content.html} />;
+  return <NativeArticle key={mode} html={content.html} onRead={recordRead} />;
 });
 
-const Display = observer(function Display({ feedId, postId }: { feedId: number; postId: number }) {
+const ResetButton = observer(function ResetButton({ store }: { store: DisplayStore }) {
+  const reset = useReportedAction(async () => {
+    await store.resetReadPercent();
+    window.scrollTo(0, 0);
+  });
+  return (
+    <Button
+      variant="default"
+      size="md"
+      leftSection={<IconRotate size={14} />}
+      aria-label="Reset to 0% read"
+      disabled={store.readPercent === 0}
+      loading={reset.isRunning}
+      onClick={() => reset.run()}
+    >
+      Reset
+    </Button>
+  );
+});
+
+interface DisplayProps {
+  feedId: number;
+  postId: number;
+  listAddress: string;
+}
+
+const Display = observer(function Display({ feedId, postId, listAddress }: DisplayProps) {
   const stores = useService(DisplayStoreFactory);
   const [store] = useState(() => stores.create());
+  const navigate = useNavigate();
   const { run: open } = useReportedAction(() => store.open(feedId, postId));
   useEffect(() => {
     open();
@@ -153,19 +196,34 @@ const Display = observer(function Display({ feedId, postId }: { feedId: number; 
   }, [store, feedId, postId]);
 
   const { post, isLoaded } = store;
-  if (!post) return isLoaded ? <Text>This post doesn't exist.</Text> : null;
   return (
-    <Stack>
-      <PostHeading post={post} store={store} />
-      {isLoaded ? (
-        <>
-          <Article store={store} />
-          <EndOfEmbedded store={store} />
-        </>
-      ) : (
-        <Text c="dimmed">Loading...</Text>
-      )}
-    </Stack>
+    <div style={{ "--display-header-height": `${HEADER_HEIGHT}px` } as CSSProperties}>
+      <header className={classes.header}>
+        <Container size="md" className={classes.headerContent}>
+          <Anchor component={Link} to={listAddress}>
+            Back to posts
+          </Anchor>
+        </Container>
+      </header>
+      <Container size="md" pt="md">
+        <Stack>
+          {post && <PostHeading post={post} store={store} />}
+          {!post && isLoaded && <Text>This post doesn't exist.</Text>}
+          {post && !isLoaded && <Text c="dimmed">Loading...</Text>}
+          {post && isLoaded && (
+            <>
+              <Article store={store} />
+              <EndOfEmbedded store={store} />
+              <Group justify="center" pt="xl" pb="xs">
+                <DoneButton post={post} size="md" onDone={() => navigate("/")} onNotDone={() => store.refreshPost()} />
+                <ResetButton store={store} />
+              </Group>
+            </>
+          )}
+        </Stack>
+      </Container>
+      {post && <DisplayFooter post={post} store={store} />}
+    </div>
   );
 });
 
@@ -177,14 +235,5 @@ export function DisplayPage() {
   // Following a footnote replaces the location state, so the address is read once.
   const [listAddress] = useState(() => (location.state as { listAddress?: string } | null)?.listAddress ?? "/");
 
-  return (
-    <Container size="md" py="md">
-      <Stack>
-        <Anchor component={Link} to={listAddress}>
-          Back to posts
-        </Anchor>
-        <Display key={`${feedId}/${postId}`} feedId={feedId} postId={postId} />
-      </Stack>
-    </Container>
-  );
+  return <Display key={`${feedId}/${postId}`} feedId={feedId} postId={postId} listAddress={listAddress} />;
 }

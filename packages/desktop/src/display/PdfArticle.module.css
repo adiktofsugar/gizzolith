@@ -6,7 +6,7 @@
 
 .toolbar {
   position: sticky;
-  top: var(--mantine-spacing-xs);
+  top: calc(var(--display-header-height) + var(--mantine-spacing-xs));
   z-index: 1;
   align-self: flex-end;
 }

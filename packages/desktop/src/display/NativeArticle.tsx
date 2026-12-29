@@ -4,11 +4,19 @@ import { useService } from "../ui/hooks.ts";
 import { ArticleText } from "./ArticleText.tsx";
 import { NoteDrawer } from "./NoteDrawer.tsx";
 import { type Footnote, findFootnote } from "./footnotes.ts";
+import { measureScrolledPast, useReadingProgress } from "./use-reading-progress.ts";
 
-/** `html` must already be cleaned. */
-export function NativeArticle({ html }: { html: string }) {
+interface NativeArticleProps {
+  /** Must already be cleaned. */
+  html: string;
+  /** Has to stay the same between renders. */
+  onRead: (fraction: number) => void;
+}
+
+export function NativeArticle({ html, onRead }: NativeArticleProps) {
   const external = useService(NewTabOpener);
   const articleRef = useRef<HTMLElement>(null);
+  useReadingProgress(articleRef, measureScrolledPast, onRead);
   // Kept after closing, so the text doesn't vanish while the drawer slides away.
   const [footnote, setFootnote] = useState<Footnote | null>(null);
   const [isFootnoteOpen, setIsFootnoteOpen] = useState(false);

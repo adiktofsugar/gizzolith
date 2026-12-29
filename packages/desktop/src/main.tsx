@@ -8,6 +8,7 @@ import { BrowserRouter, Route, Routes } from "react-router";
 import "@mantine/core/styles.css";
 import "@mantine/notifications/styles.css";
 import { DisplayPage } from "./display/DisplayPage.tsx";
+import { LabelingPage } from "./labeling/LabelingPage.tsx";
 import { browserProviders } from "./platform/browser-providers.ts";
 import { AppLayout } from "./ui/AppLayout.tsx";
 import { ServiceContext } from "./ui/hooks.ts";
@@ -36,6 +37,7 @@ try {
       <BrowserRouter>
         <Routes>
           <Route path="/display/:feedId/:postId" element={<DisplayPage />} />
+          <Route path="/label" element={<LabelingPage />} />
           <Route path="*" element={<AppLayout />} />
         </Routes>
       </BrowserRouter>

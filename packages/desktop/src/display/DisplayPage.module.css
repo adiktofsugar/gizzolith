@@ -1,0 +1,59 @@
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  background: var(--mantine-color-body);
+}
+
+.headerContent {
+  display: flex;
+  align-items: center;
+  height: var(--display-header-height);
+}
+
+/* Sticky, so scrolling to the end leaves it in its own place beneath the Done button. */
+.footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 100;
+  padding-block: var(--mantine-spacing-xs);
+  border-top: 1px solid var(--mantine-color-default-border);
+  background: var(--mantine-color-body);
+
+  /* Only colors and weight change here: a new height would move the end of the page, and so whether it's in view. */
+  &[data-at-end] {
+    border-top-color: transparent;
+  }
+
+  &:not([data-at-end]) .tags:not(:focus-within) {
+    border-color: transparent;
+  }
+}
+
+/* As wide as the text of a post. */
+.footerContent {
+  max-width: 42rem;
+  margin-inline: auto;
+}
+
+.tags {
+  max-height: 25dvh;
+  overflow-y: auto;
+}
+
+.percent {
+  flex: none;
+  color: var(--mantine-color-dimmed);
+  font-variant-numeric: tabular-nums;
+
+  [data-at-end] & {
+    color: var(--mantine-color-text);
+    font-weight: 600;
+  }
+}
+
+/* Lets the footer rise clear of the window's edge, where it would still look like a toolbar. */
+.end {
+  height: 20dvh;
+}

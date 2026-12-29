@@ -1,4 +1,4 @@
-import { HttpResponse, type Library, type PostBodyCache } from "@feed-reader/core";
+import { HttpResponse, type Library, type PostBodyCache, type PostEditor } from "@feed-reader/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ArticleCleaner } from "../ArticleCleaner.ts";
 import { ArticleFetcher } from "../ArticleFetcher.ts";
@@ -14,6 +14,11 @@ const POST = {
   title: "Hello",
   author: null,
   date: 0,
+  excitement: null,
+  lastOpenedAt: null,
+  doneAt: null,
+  readPercent: null,
+  tags: [],
 };
 const LONG_TEXT = "Plenty of words in the feed. ".repeat(40);
 const ARTICLE_PAGE = `<html><head><title>One</title></head><body><nav>Menu</nav>
@@ -29,6 +34,8 @@ describe("DisplayStore", () => {
   const recordOpened = vi.fn();
   const findBody = vi.fn();
   const get = vi.fn();
+  const saveReadPercent = vi.fn();
+  const resetReadPercent = vi.fn();
   let store: DisplayStore;
 
   beforeEach(() => {
@@ -39,6 +46,7 @@ describe("DisplayStore", () => {
       { find: findBody } as unknown as PostBodyCache,
       new ArticleFetcher({ get }),
       new ArticleCleaner(),
+      { saveReadPercent, resetReadPercent } as unknown as PostEditor,
     );
   });
 
@@ -206,6 +214,76 @@ describe("DisplayStore", () => {
     await Promise.all([store.open(7, 1), store.open(7, 1)]);
     await store.open(7, 1);
     expect(recordOpened).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  it("counts reading a teaser as only its share of the whole post", async () => {
+    findBody.mockResolvedValue("<p>A summary</p>");
+    get.mockResolvedValue(respond(ARTICLE_PAGE));
+    await store.open(7, 1);
+    store.recordRead("embedded", 1);
+    expect(store.readPercent).toBe(0);
+    store.recordRead("remote", 0.5);
+    store.recordRead("remote", 0.2);
+    expect(store.readPercent).toBe(50);
+    await store.saveReadPercent();
+    await store.saveReadPercent();
+    expect(saveReadPercent).toHaveBeenCalledOnce();
+    expect(saveReadPercent).toHaveBeenLastCalledWith(1, 50);
+  });
+
+  it("counts reading the feed's version in full when the page adds nothing", async () => {
+    findBody.mockResolvedValue(new ArticleCleaner().extractArticle(ARTICLE_PAGE, POST.url));
+    get.mockResolvedValue(respond(ARTICLE_PAGE));
+    await store.open(7, 1);
+    store.recordRead("embedded", 0.8);
+    expect(store.readPercent).toBe(80);
+  });
+
+  it("starts over after a reset, saving less than before", async () => {
+    findPost.mockResolvedValue({ ...POST, readPercent: 60 });
+    findBody.mockResolvedValue(new ArticleCleaner().extractArticle(ARTICLE_PAGE, POST.url));
+    get.mockResolvedValue(respond(ARTICLE_PAGE));
+    await store.open(7, 1);
+    store.recordRead("embedded", 1);
+    await store.resetReadPercent();
+    expect(resetReadPercent).toHaveBeenCalledWith(1);
+    expect(store.readPercent).toBe(0);
+    store.recordRead("embedded", 0.2);
+    await store.saveReadPercent();
+    expect(saveReadPercent).toHaveBeenLastCalledWith(1, 20);
+  });
+
+  it("doesn't count what a feed says about a PDF as part of it", async () => {
+    findBody.mockResolvedValue("<p>Comments</p>");
+    get.mockResolvedValue(respond("%PDF-1.4 ..."));
+    await store.open(7, 1);
+    store.recordRead("embedded", 1);
+    expect(store.readPercent).toBe(0);
+  });
+
+  it("starts from how much was read before, saving only when that grows", async () => {
+    findPost.mockResolvedValue({ ...POST, readPercent: 60 });
+    findBody.mockResolvedValue(new ArticleCleaner().extractArticle(ARTICLE_PAGE, POST.url));
+    get.mockResolvedValue(respond(ARTICLE_PAGE));
+    await store.open(7, 1);
+    store.recordRead("embedded", 0.3);
+    await store.saveReadPercent();
+    expect(store.readPercent).toBe(60);
+    expect(saveReadPercent).not.toHaveBeenCalled();
+  });
+
+  it("waits for the page before saving how much was read", async () => {
+    findBody.mockResolvedValue("<p>A summary</p>");
+    const response = Promise.withResolvers<HttpResponse>();
+    get.mockReturnValue(response.promise);
+    const opening = store.open(7, 1);
+    await vi.waitFor(() => expect(store.isFetching).toBe(true));
+    store.recordRead("embedded", 1);
+    await store.saveReadPercent();
+    expect(saveReadPercent).not.toHaveBeenCalled();
+    response.resolve(respond("", 403));
+    await opening;
+    expect(saveReadPercent).toHaveBeenCalledExactlyOnceWith(1, 100);
   });
 
   it("records nothing for a post that doesn't exist", async () => {

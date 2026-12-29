@@ -3,23 +3,38 @@ import { Anchor, Button, Center, Group, Stack, Text } from "@mantine/core";
 import { observer } from "mobx-react-lite";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
+import { DoneButton } from "./DoneButton.tsx";
 import classes from "./PostTable.module.css";
+import { PostTitleMenu } from "./PostTitleMenu.tsx";
+import { ReadProgress } from "./ReadProgress.tsx";
 import { useReportedAction, useService } from "./hooks.ts";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const openedFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-function PostRow({ post, showFeed }: { post: Post; showFeed: boolean }) {
+interface PostRowProps {
+  post: Post;
+  showFeed: boolean;
+  showOpened: boolean;
+}
+
+function PostRow({ post, showFeed, showOpened }: PostRowProps) {
   const { pathname, search } = useLocation();
   return (
     <li className={classes.row}>
-      <Anchor
-        component={Link}
-        to={`/display/${post.feedId}/${post.id}`}
-        state={{ listAddress: `${pathname}${search}` }}
-        className={classes.title}
-      >
-        {post.title}
-      </Anchor>
+      <Group gap="xs" wrap="nowrap" align="flex-start">
+        <Anchor
+          component={Link}
+          to={`/display/${post.feedId}/${post.id}`}
+          state={{ listAddress: `${pathname}${search}` }}
+          className={classes.title}
+        >
+          {post.title}
+        </Anchor>
+        {post.readPercent !== null && <ReadProgress percent={post.readPercent} />}
+        <DoneButton post={post} size="compact-xs" />
+        <PostTitleMenu post={post} />
+      </Group>
       <Group gap="xs" className={classes.details}>
         {showFeed && (
           <Anchor component={Link} to={`/feeds/${post.feedId}`} size="sm" c="dimmed">
@@ -34,6 +49,11 @@ function PostRow({ post, showFeed }: { post: Post; showFeed: boolean }) {
         <Text size="sm" c="dimmed" component="time" dateTime={new Date(post.date).toISOString()}>
           {dateFormat.format(post.date)}
         </Text>
+        {showOpened && post.lastOpenedAt !== null && (
+          <Text size="sm" c="dimmed">
+            Opened {openedFormat.format(post.lastOpenedAt)}
+          </Text>
+        )}
       </Group>
     </li>
   );
@@ -52,12 +72,12 @@ export const PostTable = observer(function PostTable({ filter, showFeed = true, 
   const { run: show } = useReportedAction((next: PostFilter) => store.show(next));
   const showMore = useReportedAction(() => store.showMore());
 
-  const { text, feedId } = filter;
+  const filterContents = JSON.stringify(filter);
   const revision = feeds.revision;
   useEffect(() => {
-    show({ text, feedId });
-    // `show` is a new function each render; only these values decide what to load.
-  }, [text, feedId, revision]);
+    show(filter);
+    // `show` and often `filter` are new each render; only these values decide what to load.
+  }, [filterContents, revision]);
 
   if (!store.isLoaded) return null;
   if (store.posts.length === 0) {
@@ -71,7 +91,7 @@ export const PostTable = observer(function PostTable({ filter, showFeed = true, 
     <Stack>
       <ul className={classes.list}>
         {store.posts.map((post) => (
-          <PostRow key={post.id} post={post} showFeed={showFeed} />
+          <PostRow key={post.id} post={post} showFeed={showFeed} showOpened={filter.opened === true} />
         ))}
       </ul>
       {store.hasMore && (

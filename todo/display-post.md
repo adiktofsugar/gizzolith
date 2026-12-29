@@ -36,3 +36,13 @@ In PDFs:
 - References are found again each time a PDF is opened, which takes a second or two on a desktop computer. The result is plain JSON, so it could be saved. Time and memory haven't been checked on the tablet.
 - The production build includes Zotero's worker and its models, but finding references has only been tried with the dev server.
 - Pages are always black on white, even in dark mode.
+
+## Open posts where reading stopped
+
+Open a post at the percentage it's been read to, instead of at the top.
+
+- The percentage is the furthest point that reached the bottom of the window, so scroll until that point is at the bottom again.
+- One jump isn't enough. Images and PDF pages change height as they load, so the place has to be found again each time until the reader scrolls.
+- Scrolling there shouldn't count as reading, or the percentage could creep up each time a post is opened.
+- The percentage is of the whole post. When the feed only has part of it, and more than that part has been read, the site version has to open.
+- A post that's been read to the end opens at the end. The Reset button is how to start over.

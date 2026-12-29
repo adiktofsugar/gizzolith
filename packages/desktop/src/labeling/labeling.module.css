@@ -1,0 +1,63 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xl);
+  min-height: 100dvh;
+  padding-block: var(--mantine-spacing-md);
+}
+
+.post {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--mantine-spacing-xs);
+  text-align: center;
+}
+
+.title {
+  overflow-wrap: anywhere;
+}
+
+.choices {
+  display: grid;
+  grid-template-areas:
+    ". high ."
+    "low center mediocre";
+  grid-template-columns: repeat(3, minmax(0, 200px));
+  justify-content: center;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+}
+
+.choice {
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-xs);
+  border: 2px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  font-weight: 600;
+  text-align: center;
+}
+
+.choice:hover {
+  border-color: var(--mantine-primary-color-filled);
+  background: var(--mantine-primary-color-light);
+}
+
+.center {
+  grid-area: center;
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-sm);
+  text-align: center;
+}
+
+.high {
+  grid-area: high;
+}
+
+.low {
+  grid-area: low;
+}
+
+.mediocre {
+  grid-area: mediocre;
+}

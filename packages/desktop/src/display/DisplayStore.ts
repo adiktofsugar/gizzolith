@@ -1,6 +1,6 @@
-import { describeError, Library, PostBodyCache, type PostDetails } from "@feed-reader/core";
+import { describeError, Library, PostBodyCache, type PostDetails, PostEditor } from "@feed-reader/core";
 import { inject, injectable } from "@needle-di/core";
-import { observable, observableRef, runInAction } from "mobx";
+import { action, computed, observable, observableRef, runInAction } from "mobx";
 import { ArticleCleaner } from "./ArticleCleaner.ts";
 import { type FetchedArticle, ArticleFetcher, isDocumentAddress } from "./ArticleFetcher.ts";
 
@@ -21,6 +21,11 @@ export class DisplayStore {
   /** Why the post's own page couldn't be fetched. */
   @observable accessor fetchProblem: string | null = null;
 
+  /** The furthest reached in each version, from 0 to 1. */
+  @observableRef private accessor readFractions: Record<DisplayMode, number> = { embedded: 0, remote: 0 };
+  private savedReadPercent = 0;
+  /** After a reset, what's in view without scrolling shouldn't count as read again. */
+  hasReset = false;
   private hasChosenMode = false;
   private opening: Promise<void> | null = null;
 
@@ -29,6 +34,7 @@ export class DisplayStore {
     private readonly bodies: PostBodyCache,
     private readonly fetcher: ArticleFetcher,
     private readonly cleaner: ArticleCleaner,
+    private readonly editor: PostEditor,
   ) {}
 
   /** Opening again does nothing, so React repeating an effect can't add to the reading history. */
@@ -45,6 +51,13 @@ export class DisplayStore {
     if (!this.canSwitch) return;
     this.hasChosenMode = true;
     runInAction(() => (this.mode = mode));
+  }
+
+  /** Picks up changes made to the post's label, or to whether it's done. */
+  async refreshPost(): Promise<void> {
+    if (!this.post) return;
+    const post = await this.library.findPost(this.post.feedId, this.post.id);
+    runInAction(() => (this.post = post));
   }
 
   /**
@@ -64,6 +77,50 @@ export class DisplayStore {
     } finally {
       runInAction(() => (this.isFetching = false));
     }
+  }
+
+  /** The furthest the post has been read, now or before, out of 100. */
+  @computed get readPercent(): number {
+    const readBefore = this.post?.readPercent ?? 0;
+    // Until the page arrives, there's no telling how much of the post the feed's version is.
+    if (this.isFetching) return readBefore;
+    const { embedded, remote } = this.readFractions;
+    const readNow = Math.round(100 * Math.max(embedded * this.embeddedShare, remote));
+    return Math.max(readBefore, readNow);
+  }
+
+  @action recordRead(mode: DisplayMode, fraction: number): void {
+    if (fraction > this.readFractions[mode]) this.readFractions = { ...this.readFractions, [mode]: fraction };
+  }
+
+  async saveReadPercent(): Promise<void> {
+    const percent = this.readPercent;
+    if (!this.post || percent <= this.savedReadPercent) return;
+    await this.editor.saveReadPercent(this.post.id, percent);
+    this.savedReadPercent = percent;
+  }
+
+  async resetReadPercent(): Promise<void> {
+    const post = this.post;
+    if (!post) return;
+    await this.editor.resetReadPercent(post.id);
+    this.hasReset = true;
+    this.savedReadPercent = 0;
+    runInAction(() => {
+      this.readFractions = { embedded: 0, remote: 0 };
+      this.post = { ...post, readPercent: null };
+    });
+  }
+
+  /** How much of the whole post the feed's version is, from 0 to 1. */
+  @computed private get embeddedShare(): number {
+    if (this.embedded?.kind !== "html" || !this.remote) return 1;
+    // What a feed embeds beside a link to a document is rarely part of it.
+    if (this.remote.kind === "pdf") return 0;
+    const embeddedWords = this.cleaner.countWords(this.embedded.html);
+    const remoteWords = this.cleaner.countWords(this.remote.html);
+    const isOnlyPicture = embeddedWords === 0;
+    return isOnlyPicture ? 1 : Math.min(1, embeddedWords / remoteWords);
   }
 
   private useFetched(fetched: FetchedArticle): void {
@@ -99,6 +156,7 @@ export class DisplayStore {
       const hasEmbedded = this.cleaner.hasContent(html);
       runInAction(() => {
         this.post = post;
+        this.savedReadPercent = post.readPercent ?? 0;
         if (hasEmbedded) this.embedded = { kind: "html", html };
         const isDocument = post.url !== null && isDocumentAddress(post.url);
         if (!hasEmbedded || isDocument) this.mode = "remote";
@@ -107,6 +165,7 @@ export class DisplayStore {
       const fetching = this.fetchRemote();
       runInAction(() => (this.isLoaded = true));
       await Promise.all([this.library.recordOpened(postId), fetching]);
+      await this.saveReadPercent();
     } finally {
       runInAction(() => (this.isLoaded = true));
     }
@@ -121,9 +180,10 @@ export class DisplayStoreFactory {
     private readonly bodies = inject(PostBodyCache),
     private readonly fetcher = inject(ArticleFetcher),
     private readonly cleaner = inject(ArticleCleaner),
+    private readonly editor = inject(PostEditor),
   ) {}
 
   create(): DisplayStore {
-    return new DisplayStore(this.library, this.bodies, this.fetcher, this.cleaner);
+    return new DisplayStore(this.library, this.bodies, this.fetcher, this.cleaner, this.editor);
   }
 }

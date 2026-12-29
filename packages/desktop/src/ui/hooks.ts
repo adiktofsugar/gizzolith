@@ -15,6 +15,10 @@ export function useService<Service>(token: Token<Service>): Service {
   return services.get(token);
 }
 
+export function reportError(error: unknown): void {
+  notifications.show({ color: "red", message: describeError(error) });
+}
+
 /** Runs an async action from an event handler, showing a notification if it fails. */
 export function useReportedAction<Args extends unknown[]>(action: (...args: Args) => Promise<unknown>) {
   const [isRunning, setIsRunning] = useState(false);
@@ -24,7 +28,7 @@ export function useReportedAction<Args extends unknown[]>(action: (...args: Args
     try {
       await action(...args);
     } catch (error) {
-      notifications.show({ color: "red", message: describeError(error) });
+      reportError(error);
     } finally {
       setIsRunning(false);
     }

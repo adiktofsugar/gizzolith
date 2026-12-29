@@ -11,3 +11,25 @@ We can optionally build an algorithm for things you tend to read immediately, vs
 So I guess this is the "inbox" view. We'll also have a blog-specific list view that shows everything.
 
 The inbox view is basically the home page, though. It also needs to be able to have quick links to your labels. We may also want to have label suggestions, a merge labels workflow, and other things we can calculate based on what you'd done.
+
+## Inbox ideas
+
+We have a small list of the most recent posts, maybe just the last week. It's important that it _can_ be fully cleared. You label them, and then you can see a list of your prioritized items. Unlabeled items go in a hidden box.
+
+Once you've labeled your recents, you can launch another labeling session with either a few random ones, or a different time scale.
+
+## Labeling ideas
+
+The boring way to label would be to write a label underneath each one. A more exciting way is to have a full screen image of the title, author, etc, and then click different labels. When finished, it goes to the next. We show a progress bar so it doesn't feel infinite.
+
+But _what_ are the labels?
+
+What we actually need are "soon" or "later". It would be better if we could somehow determine what you'd be likely to choose as soon or later so we could suggest it, though. It also might make sense to have different categories, and then we can auto-categorize, and make a prioritization algorithm based on what categories you tend to like. For now, though, we're staying away from algorithms.
+
+So. Maybe an excitement level? There's a balloon you pump up until it represents your excitement and then you pop it to go to the next? Or a fire you grow and then throw a grenade or other explosive object in to go to the next?
+
+I do like the sound of that. Sounds fun anyway. I'm not sure how useful it'll be besides immediate prioritization though. And it could be annoying after a bit. Maybe just clicking on a scale or typing 1-5 is enough?
+
+If we want _real_ labels, I think we need hierarchical ones, so we can fit them all on the page. Like, "nonfiction" -> "science" -> "biology", or something. Then we can tap on categories until it's specific enough, and click done. To do this, I don't know that we can let people just add them willy-nilly.
+
+Alternatively, we could just autocomplete. But I think having a limited set of choices is probably better. Maybe we start with a built in set, but people can change them? They are just limited to a certain amount, like 4 top level ones, then 4 underneath that, and 4 underneath that. Maybe choosing them is a radial menu on phone, and wasd or arrows on keyboard.

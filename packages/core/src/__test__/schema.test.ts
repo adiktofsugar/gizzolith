@@ -34,6 +34,10 @@ it.each([
   ["feed", library, librarySchema.feed],
   ["post", library, librarySchema.post],
   ["event", library, librarySchema.event],
+  ["post_label", library, librarySchema.postLabel],
+  ["post_done", library, librarySchema.postDone],
+  ["post_tag", library, librarySchema.postTag],
+  ["post_progress", library, librarySchema.postProgress],
   ["post_body", cache, cacheSchema.postBody],
 ])("describes the %s table as migrations create it", async (name, database, table) => {
   expect(describeSchema(table)).toEqual(await describeMigrated(database, name));

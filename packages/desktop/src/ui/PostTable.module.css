@@ -10,8 +10,14 @@
 }
 
 .title {
-  display: block;
+  flex: 1;
   overflow-wrap: anywhere;
+}
+
+.progress {
+  flex: none;
+  width: 5.5rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .details {

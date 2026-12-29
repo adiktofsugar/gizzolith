@@ -85,8 +85,118 @@ describe("Library", () => {
   it("finds a post only under its own feed, even once that feed is removed", async () => {
     const [post] = await library.listPosts({ feedId: alpha.id }, 1);
     await library.removeFeed(alpha.id);
-    expect(await library.findPost(alpha.id, post!.id)).toEqual({ ...post, guid: "Fresh news", feedUrl: alpha.url });
+    expect(await library.findPost(alpha.id, post!.id)).toEqual({ ...post, guid: "Fresh news", feedUrl: alpha.url, tags: [] });
     expect(await library.findPost(beta.id, post!.id)).toBeNull();
+  });
+
+  async function findPostId(title: string): Promise<number> {
+    const [post] = await library.listPosts({ text: title }, 1);
+    return post!.id;
+  }
+
+  it("filters by excitement", async () => {
+    await library.setExcitement(await findPostId("Fresh news"), "high");
+    await library.setExcitement(await findPostId("Old news"), "low");
+    expect(await titles({ excitement: "high" })).toEqual(["Fresh news"]);
+    expect(await titles({ unlabeled: true })).toEqual(["100% real"]);
+  });
+
+  it("replaces a post's tags, and lists those in use on active feeds", async () => {
+    const freshId = await findPostId("Fresh news");
+    await library.setTags(freshId, ["rust", "ai"]);
+    await library.setTags(await findPostId("Old news"), ["ai"]);
+    await library.setTags(await findPostId("100% real"), ["math"]);
+    expect(await titles({ tag: "ai" })).toEqual(["Fresh news", "Old news"]);
+    expect((await library.findPost(alpha.id, freshId))?.tags).toEqual(["ai", "rust"]);
+
+    await library.setTags(freshId, ["rust"]);
+    await library.removeFeed(beta.id);
+    expect(await library.listTags()).toEqual([
+      { name: "ai", postCount: 1 },
+      { name: "rust", postCount: 1 },
+    ]);
+    await library.setTags(freshId, []);
+    expect((await library.findPost(alpha.id, freshId))?.tags).toEqual([]);
+  });
+
+  it("remembers the furthest a post has been read", async () => {
+    const postId = await findPostId("Fresh news");
+    expect((await library.findPost(alpha.id, postId))?.readPercent).toBeNull();
+    await library.saveReadPercent(postId, 60);
+    await library.saveReadPercent(postId, 20);
+    expect((await library.findPost(alpha.id, postId))?.readPercent).toBe(60);
+    await library.saveReadPercent(postId, 100);
+    expect((await library.findPost(alpha.id, postId))?.readPercent).toBe(100);
+
+    await library.resetReadPercent(postId);
+    expect((await library.findPost(alpha.id, postId))?.readPercent).toBeNull();
+    await library.saveReadPercent(postId, 10);
+    expect((await library.findPost(alpha.id, postId))?.readPercent).toBe(10);
+  });
+
+  it("filters by date", async () => {
+    const since = Date.parse("2026-12-05");
+    const before = Date.parse("2026-12-10");
+    expect(await titles({ since, before })).toEqual(["100% real"]);
+  });
+
+  it("picks random posts from those that match", async () => {
+    const picked = await library.pickRandomPosts({ feedId: alpha.id }, 10);
+    expect(picked.map((post) => post.title).sort()).toEqual(["Fresh news", "Old news"]);
+    expect(await library.pickRandomPosts({}, 2)).toHaveLength(2);
+  });
+
+  it("changes a label without counting it again, and clears it", async () => {
+    const postId = await findPostId("Fresh news");
+    await library.setExcitement(postId, "high");
+    const firstLabeledAt = clock.time;
+    clock.time += 1000;
+    await library.setExcitement(postId, "low");
+    const relabeled = await library.findPost(alpha.id, postId);
+    expect(relabeled?.excitement).toBe("low");
+    expect(await library.countSortedSince(firstLabeledAt)).toBe(1);
+    expect(await library.countSortedSince(clock.time)).toBe(0);
+
+    await library.clearExcitement(postId);
+    expect((await library.findPost(alpha.id, postId))?.excitement).toBeNull();
+  });
+
+  it("leaves out done posts until they're marked as not done, whether or not they were opened", async () => {
+    const postId = await findPostId("Fresh news");
+    await library.recordOpened(postId);
+    expect(await titles({ unfinished: true })).toHaveLength(3);
+    await library.markDone(postId);
+    await library.markDone(postId);
+    expect(await titles({ unfinished: true })).toEqual(["100% real", "Old news"]);
+    expect(await titles()).toHaveLength(3);
+    await library.markNotDone(postId);
+    expect(await titles({ unfinished: true })).toHaveLength(3);
+  });
+
+  it("counts a post once when it's both labeled and done, by when it was labeled", async () => {
+    const labeledId = await findPostId("Fresh news");
+    await library.setExcitement(labeledId, "high");
+    await library.markDone(await findPostId("Old news"));
+    const firstDay = clock.time;
+    clock.time += 1000;
+    await library.markDone(labeledId);
+    expect(await library.countSortedSince(firstDay)).toBe(2);
+    expect(await library.countSortedSince(clock.time)).toBe(0);
+  });
+
+  it("lists each opened post once, by its last opening, even from removed feeds", async () => {
+    const freshId = await findPostId("Fresh news");
+    const realId = await findPostId("100% real");
+    for (const postId of [freshId, realId, freshId]) {
+      clock.time += 1000;
+      await library.recordOpened(postId);
+    }
+    await library.removeFeed(beta.id);
+    const history = await library.listPosts({ opened: true }, 10);
+    expect(history.map((post) => [post.title, post.lastOpenedAt])).toEqual([
+      ["Fresh news", clock.time],
+      ["100% real", clock.time - 1000],
+    ]);
   });
 
   it("refuses to delete history", async () => {

@@ -3,8 +3,14 @@ export { CacheDatabase, Database, LibraryDatabase, type SqlRow, type SqlStatemen
 export { FeedStore, type RefreshProgress } from "./FeedStore.ts";
 export { DEFAULT_FETCH_TIMEOUT_MS, type FetchOptions, HttpFetcher } from "./HttpFetcher.ts";
 export { HttpResponse, type HttpResponseDetails } from "./HttpResponse.ts";
-export { type Feed, Library, type Post, type PostDetails, type PostFilter } from "./Library.ts";
+export { type Feed, Library, type Post, type PostDetails, type PostFilter, type TagCount } from "./Library.ts";
+export { type ExtraSession, InboxStore } from "./InboxStore.ts";
+export { type Excitement, EXCITEMENTS } from "./excitement.ts";
+export { LabelingStore, type ReturnPlace } from "./LabelingStore.ts";
 export { LibrarySnapshots } from "./LibrarySnapshots.ts";
 export { describeError } from "./plain-text.ts";
 export { PostBodyCache } from "./PostBodyCache.ts";
+export { PostEditor } from "./PostEditor.ts";
 export { PostListStore, PostListStoreFactory } from "./PostListStore.ts";
+export { TagStore } from "./TagStore.ts";
+export { normalizeTags } from "./tags.ts";

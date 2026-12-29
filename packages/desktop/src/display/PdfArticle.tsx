@@ -5,7 +5,7 @@ import { useElementSize, useMergedRef } from "@mantine/hooks";
 import { IconPointerSearch } from "@tabler/icons-react";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { observer } from "mobx-react-lite";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NewTabOpener } from "../platform/NewTabOpener.ts";
 import { useService } from "../ui/hooks.ts";
 import { PageCanvas, placeOnImage } from "./PageCanvas.tsx";
@@ -13,6 +13,8 @@ import classes from "./PdfArticle.module.css";
 import { type PdfPlace, type PdfReaderStore, PdfReaderStoreFactory } from "./PdfReaderStore.ts";
 import { PdfSettings } from "./PdfSettings.tsx";
 import { describeReference, type OpenReference, ReferenceDrawer } from "./ReferenceDrawer.tsx";
+import { HEADER_HEIGHT } from "./header-height.ts";
+import { measureScrolledPast, useReadingProgress } from "./use-reading-progress.ts";
 
 // Android's baseline density; the display's scale factor accounts for the rest.
 const BASE_DPI = 160;
@@ -170,23 +172,41 @@ const ReflowedPage = observer(function ReflowedPage(props: ReflowedPageProps) {
   );
 });
 
-/** Where the top of the window is in the document, or null above it or on a page that isn't drawn. */
+function measurePagesRead(list: HTMLElement, pageCount: number): number {
+  let pagesRead = 0;
+  for (const element of list.querySelectorAll<HTMLElement>("[data-index]")) {
+    const share = measureScrolledPast(element);
+    if (share > 0) pagesRead = Math.max(pagesRead, Number(element.dataset.index) + share);
+  }
+  return pagesRead / pageCount;
+}
+
+/** Where the document meets the bottom of the header, or null above it or on a page that isn't drawn. */
 function findPlace(list: HTMLElement, reader: PdfReaderStore): PdfPlace | null {
   for (const element of list.querySelectorAll<HTMLElement>("[data-index]")) {
     const { top, bottom, width } = element.getBoundingClientRect();
-    if (top > 0 || bottom <= 0) continue;
+    if (top > HEADER_HEIGHT || bottom <= HEADER_HEIGHT) continue;
+    const hiddenHeight = HEADER_HEIGHT - top;
     const pageIndex = Number(element.dataset.index);
     const page = reader.pages.get(pageIndex);
-    const point = page?.positions.toOriginal({ x: 0, y: (-top * page.width) / width });
+    const point = page?.positions.toOriginal({ x: 0, y: (hiddenHeight * page.width) / width });
     return point ? { pageIndex, point } : null;
   }
   return null;
 }
 
-const PdfReader = observer(function PdfReader({ reader }: { reader: PdfReaderStore }) {
+interface PdfReaderProps {
+  reader: PdfReaderStore;
+  onRead: (fraction: number) => void;
+}
+
+const PdfReader = observer(function PdfReader({ reader, onRead }: PdfReaderProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const { ref: sizeRef, width } = useElementSize();
   const ref = useMergedRef(listRef, sizeRef);
+  // Counted in pages because the height of those not drawn yet is a guess.
+  const measurePages = useCallback((list: HTMLElement) => measurePagesRead(list, reader.pageCount), [reader]);
+  useReadingProgress(listRef, measurePages, onRead);
   const [scrollMargin, setScrollMargin] = useState(0);
   const placeRef = useRef<PdfPlace | null>(null);
   const returnedScrollRef = useRef<number | null>(null);
@@ -246,7 +266,7 @@ const PdfReader = observer(function PdfReader({ reader }: { reader: PdfReaderSto
       const returnedScroll = returnedScrollRef.current;
       if (returnedScroll !== null && Math.abs(window.scrollY - returnedScroll) < 2) return;
       returnedScrollRef.current = null;
-      const isAboveDocument = list.getBoundingClientRect().top > 0;
+      const isAboveDocument = list.getBoundingClientRect().top > HEADER_HEIGHT;
       if (isAboveDocument) placeRef.current = null;
       else placeRef.current = findPlace(list, reader) ?? placeRef.current;
     }
@@ -266,7 +286,7 @@ const PdfReader = observer(function PdfReader({ reader }: { reader: PdfReaderSto
         if (element && point) {
           const { top, width: shownWidth } = element.getBoundingClientRect();
           const distanceDown = (point.y * shownWidth) / returnPage.width;
-          virtualizer.scrollToOffset(window.scrollY + top + distanceDown);
+          virtualizer.scrollToOffset(window.scrollY + top + distanceDown - HEADER_HEIGHT);
           returnedScrollRef.current = window.scrollY;
         }
         setReturningTo(null);
@@ -318,7 +338,13 @@ const PdfReader = observer(function PdfReader({ reader }: { reader: PdfReaderSto
   );
 });
 
-export function PdfArticle({ contents }: { contents: Uint8Array }) {
+interface PdfArticleProps {
+  contents: Uint8Array;
+  /** Has to stay the same between renders. */
+  onRead: (fraction: number) => void;
+}
+
+export function PdfArticle({ contents, onRead }: PdfArticleProps) {
   const factory = useService(PdfReaderStoreFactory);
   const [reader, setReader] = useState<PdfReaderStore | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -354,5 +380,5 @@ export function PdfArticle({ contents }: { contents: Uint8Array }) {
       </Alert>
     );
   }
-  return reader && <PdfReader reader={reader} />;
+  return reader && <PdfReader reader={reader} onRead={onRead} />;
 }

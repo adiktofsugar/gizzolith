@@ -42,6 +42,38 @@ export const LIBRARY_MIGRATIONS: Migrations = [
     `CREATE TRIGGER event_no_update BEFORE UPDATE ON event
       BEGIN SELECT RAISE(ABORT, 'event is append-only'); END`,
   ],
+  [
+    `CREATE TABLE post_label (
+      post_id INTEGER PRIMARY KEY REFERENCES post (id),
+      excitement TEXT NOT NULL,
+      category TEXT NOT NULL,
+      labeled_at INTEGER NOT NULL
+    )`,
+    `CREATE INDEX event_by_post ON event (post_id, occurred_at)`,
+  ],
+  [
+    `CREATE TABLE post_done (
+      post_id INTEGER PRIMARY KEY REFERENCES post (id),
+      done_at INTEGER NOT NULL
+    )`,
+  ],
+  [
+    `CREATE TABLE post_tag (
+      post_id INTEGER NOT NULL REFERENCES post (id),
+      name TEXT NOT NULL,
+      PRIMARY KEY (post_id, name)
+    )`,
+    `CREATE INDEX post_tag_by_name ON post_tag (name)`,
+    // Each level of a category like "keep-up/tech" becomes a tag.
+    `INSERT INTO post_tag (post_id, name)
+      SELECT post_id, replace(level.value, '-', ' ')
+      FROM post_label, json_each('["' || replace(category, '/', '","') || '"]') AS level`,
+    `ALTER TABLE post_label DROP COLUMN category`,
+    `CREATE TABLE post_progress (
+      post_id INTEGER PRIMARY KEY REFERENCES post (id),
+      percent INTEGER NOT NULL
+    )`,
+  ],
 ];
 
 export const CACHE_MIGRATIONS: Migrations = [
