@@ -32,6 +32,25 @@ function translate(point: Point, from: Box, to: Box): Point {
   return { x: to.x + clampedX * to.width, y: to.y + clampedY * to.height };
 }
 
+function translateBox(box: Box, { original, reflowed }: Piece): Box {
+  const topLeft = translate({ x: box.x, y: box.y }, original, reflowed);
+  const bottomRight = translate({ x: box.x + box.width, y: box.y + box.height }, original, reflowed);
+  return { ...topLeft, width: bottomRight.x - topLeft.x, height: bottomRight.y - topLeft.y };
+}
+
+function overlapOf(a: Box, b: Box): Box | undefined {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const width = Math.min(a.x + a.width, b.x + b.width) - x;
+  const height = Math.min(a.y + a.height, b.y + b.height) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : undefined;
+}
+
+function areOnSameLine(a: Box, b: Box): boolean {
+  const shared = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  return shared > Math.min(a.height, b.height) / 2;
+}
+
 /** Converts between places on a reflowed page and the same places on the original. */
 export class PositionMap {
   readonly pieces: readonly Piece[];
@@ -59,15 +78,25 @@ export class PositionMap {
     return piece && translate(point, piece.reflowed, piece.original);
   }
 
-  boxToReflowed(box: Box): Box | undefined {
-    const piece = this.pieceAt("original", centerOf(box));
-    if (!piece) return undefined;
-    const topLeft = translate({ x: box.x, y: box.y }, piece.original, piece.reflowed);
-    const bottomRight = translate({ x: box.x + box.width, y: box.y + box.height }, piece.original, piece.reflowed);
-    return boxAround([
-      { ...topLeft, width: 0, height: 0 },
-      { ...bottomRight, width: 0, height: 0 },
-    ]);
+  /** Text that was on one line can end up on several, so this can give more than one box. */
+  boxToReflowed(box: Box): Box[] {
+    const covered = this.pieces.flatMap((piece) => {
+      const part = overlapOf(box, piece.original);
+      // Tall letters can reach into the line above or below.
+      const isBeside = part && part.height < Math.min(box.height, piece.original.height) / 2;
+      return part && !isBeside ? [{ piece, part }] : [];
+    });
+    const nearest = this.pieceAt("original", centerOf(box));
+    if (covered.length === 0 && nearest) covered.push({ piece: nearest, part: box });
+
+    const placed: Box[] = [];
+    for (const { piece, part } of covered) {
+      const reflowed = translateBox(part, piece);
+      const lineIndex = placed.findIndex((other) => areOnSameLine(other, reflowed));
+      if (lineIndex < 0) placed.push(reflowed);
+      else placed[lineIndex] = boxAround([placed[lineIndex]!, reflowed]);
+    }
+    return placed;
   }
 
   toReflowed(point: Point): Point | undefined {

@@ -1,17 +1,18 @@
 import { describeError } from "@feed-reader/core";
-import type { Box, PageImage, PdfFootnote, Point } from "@feed-reader/reader-engine";
+import type { Box, PageImage, Point } from "@feed-reader/reader-engine";
 import { ActionIcon, Alert, Group, Modal, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useElementSize, useMergedRef } from "@mantine/hooks";
 import { IconPointerSearch } from "@tabler/icons-react";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { observer } from "mobx-react-lite";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { NewTabOpener } from "../platform/NewTabOpener.ts";
 import { useService } from "../ui/hooks.ts";
 import { PageCanvas, placeOnImage } from "./PageCanvas.tsx";
 import classes from "./PdfArticle.module.css";
-import { PdfFootnoteDrawer } from "./PdfFootnoteDrawer.tsx";
 import { type PdfPlace, type PdfReaderStore, PdfReaderStoreFactory } from "./PdfReaderStore.ts";
 import { PdfSettings } from "./PdfSettings.tsx";
+import { describeReference, type OpenReference, ReferenceDrawer } from "./ReferenceDrawer.tsx";
 
 // Android's baseline density; the display's scale factor accounts for the rest.
 const BASE_DPI = 160;
@@ -83,35 +84,56 @@ const OriginalPage = observer(function OriginalPage({ reader }: { reader: PdfRea
   );
 });
 
-interface FootnoteMarkersProps {
+interface PageLinksProps {
   reader: PdfReaderStore;
   pageIndex: number;
   image: ImageData;
-  onOpen: (footnote: PdfFootnote) => void;
+  onOpen: (reference: OpenReference) => void;
 }
 
-/** The page is only a picture, so its footnote markers need buttons on top. */
-const FootnoteMarkers = observer(function FootnoteMarkers({ reader, pageIndex, image, onOpen }: FootnoteMarkersProps) {
-  return reader.footnotesOn(pageIndex).map(({ footnote, box }) => (
-    <UnstyledButton
-      key={`${footnote.markerBox.x},${footnote.markerBox.y}`}
-      className={classes.footnoteMarker}
-      style={placeOnImage(box, image)}
-      aria-label={`Footnote ${footnote.marker}`}
-      onClick={() => onOpen(footnote)}
-    />
-  ));
+/** The page is only a picture, so what can be tapped on it needs buttons on top. */
+const PageLinks = observer(function PageLinks({ reader, pageIndex, image, onOpen }: PageLinksProps) {
+  const external = useService(NewTabOpener);
+  const webLinks = reader.webLinksOn(pageIndex).flatMap(({ url, boxes }) =>
+    boxes.map((box) => (
+      <UnstyledButton
+        key={`${url} ${box.x},${box.y}`}
+        className={classes.webLink}
+        style={placeOnImage(box, image)}
+        aria-label={`Open ${url}`}
+        onClick={() => external.open(url)}
+      />
+    )),
+  );
+  const marks = reader.marksOn(pageIndex).flatMap(({ mention, targetIndex, boxes }) =>
+    boxes.map((box) => (
+      <UnstyledButton
+        key={`${box.x},${box.y}`}
+        className={classes.mark}
+        style={placeOnImage(box, image)}
+        data-has-neighbors={mention.marks.length > 1 || undefined}
+        aria-label={describeReference({ mention, targetIndex })}
+        onClick={() => onOpen({ mention, targetIndex })}
+      />
+    )),
+  );
+  return (
+    <>
+      {webLinks}
+      {marks}
+    </>
+  );
 });
 
 interface ReflowedPageProps {
   reader: PdfReaderStore;
   pageIndex: number;
   isPeeking: boolean;
-  onOpenFootnote: (footnote: PdfFootnote) => void;
+  onOpenReference: (reference: OpenReference) => void;
 }
 
 const ReflowedPage = observer(function ReflowedPage(props: ReflowedPageProps) {
-  const { reader, pageIndex, isPeeking, onOpenFootnote } = props;
+  const { reader, pageIndex, isPeeking, onOpenReference } = props;
   useEffect(() => {
     reader.showPage(pageIndex);
     return () => reader.hidePage(pageIndex);
@@ -138,7 +160,7 @@ const ReflowedPage = observer(function ReflowedPage(props: ReflowedPageProps) {
       {image ? (
         <PageCanvas label={`Page ${pageIndex + 1}`} image={image} onTap={isPeeking ? openOriginal : undefined}>
           {!isPeeking && (
-            <FootnoteMarkers reader={reader} pageIndex={pageIndex} image={image} onOpen={onOpenFootnote} />
+            <PageLinks reader={reader} pageIndex={pageIndex} image={image} onOpen={onOpenReference} />
           )}
         </PageCanvas>
       ) : (
@@ -170,17 +192,19 @@ const PdfReader = observer(function PdfReader({ reader }: { reader: PdfReaderSto
   const returnedScrollRef = useRef<number | null>(null);
   const [returningTo, setReturningTo] = useState<PdfPlace | null>(null);
   const [isPeeking, setIsPeeking] = useState(false);
-  const [footnote, setFootnote] = useState<PdfFootnote | null>(null);
-  const [isFootnoteOpen, setIsFootnoteOpen] = useState(false);
+  const [reference, setReference] = useState<OpenReference | null>(null);
+  const [isReferenceOpen, setIsReferenceOpen] = useState(false);
 
-  function openFootnote(opened: PdfFootnote): void {
-    setFootnote(opened);
-    setIsFootnoteOpen(true);
+  function openReference(opened: OpenReference): void {
+    setReference(opened);
+    setIsReferenceOpen(true);
   }
 
-  function seeOriginalNote({ marker, note }: PdfFootnote): void {
-    setIsFootnoteOpen(false);
-    reader.openOriginalNote(marker, note, originalImageWidth());
+  function seeOriginalTarget(shown: OpenReference): void {
+    const target = shown.mention.targets[shown.targetIndex];
+    if (!target) return;
+    setIsReferenceOpen(false);
+    reader.openOriginalTarget(target, describeReference(shown), originalImageWidth());
   }
 
   const virtualizer = useWindowVirtualizer({
@@ -277,16 +301,17 @@ const PdfReader = observer(function PdfReader({ reader }: { reader: PdfReaderSto
                 reader={reader}
                 pageIndex={item.index}
                 isPeeking={isPeeking}
-                onOpenFootnote={openFootnote}
+                onOpenReference={openReference}
               />
             </div>
           ))}
       </div>
-      <PdfFootnoteDrawer
-        opened={isFootnoteOpen}
-        footnote={footnote}
-        onClose={() => setIsFootnoteOpen(false)}
-        onSeeOriginal={seeOriginalNote}
+      <ReferenceDrawer
+        opened={isReferenceOpen}
+        reference={reference}
+        onClose={() => setIsReferenceOpen(false)}
+        onStep={setReference}
+        onSeeOriginal={seeOriginalTarget}
       />
       <OriginalPage reader={reader} />
     </Stack>

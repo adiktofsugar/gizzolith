@@ -16,7 +16,8 @@
       "command": "vite",
       "service": true,
       "dependencies": [
-        "../reader-engine:build"
+        "../reader-engine:build",
+        "../pdf-references:build"
       ]
     },
     "build": {
@@ -26,6 +27,7 @@
         "dev-server/**",
         "../core/src/**",
         "../reader-engine/src/**",
+        "../pdf-references/src/**",
         "index.html",
         "*.config.*"
       ],
@@ -33,7 +35,8 @@
         "dist/**"
       ],
       "dependencies": [
-        "../reader-engine:build"
+        "../reader-engine:build",
+        "../pdf-references:build"
       ]
     },
     "check": {
@@ -43,6 +46,7 @@
         "dev-server/**",
         "../core/src/**",
         "../reader-engine/src/**",
+        "../pdf-references/src/**",
         "index.html",
         "*.config.*",
         "e2e/**",
@@ -52,7 +56,8 @@
       ],
       "output": [],
       "dependencies": [
-        "../reader-engine:build"
+        "../reader-engine:build",
+        "../pdf-references:build"
       ]
     },
     "test": {
@@ -62,19 +67,22 @@
         "dev-server/**",
         "../core/src/**",
         "../reader-engine/src/**",
+        "../pdf-references/src/**",
         "index.html",
         "*.config.*",
         "test-support/**"
       ],
       "output": [],
       "dependencies": [
-        "../reader-engine:build"
+        "../reader-engine:build",
+        "../pdf-references:build"
       ]
     },
     "test:e2e": {
       "command": "playwright test",
       "dependencies": [
-        "../reader-engine:build"
+        "../reader-engine:build",
+        "../pdf-references:build"
       ]
     }
   },
@@ -96,6 +104,7 @@
   },
   "dependencies": {
     "@feed-reader/core": "workspace:*",
+    "@feed-reader/pdf-references": "workspace:*",
     "@feed-reader/reader-engine": "workspace:*",
     "@fontsource/noto-serif": "^6.0.1",
     "@hono/node-server": "^2.2.0",
@@ -109,8 +118,6 @@
     "dompurify": "^3.5.2",
     "env-paths": "^4.0.0",
     "hono": "^5.0.6",
-    "linkify-react": "^4.4.0",
-    "linkifyjs": "^4.4.0",
     "mobx": "^7.1.9",
     "mobx-react-lite": "^5.1.4",
     "react": "^19.3.1",

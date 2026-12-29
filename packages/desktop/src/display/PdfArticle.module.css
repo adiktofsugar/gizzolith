@@ -28,17 +28,35 @@
   padding-bottom: 1rem;
 }
 
-.footnoteMarker {
+.mark,
+.webLink {
   position: absolute;
   border-radius: 2px;
-  background: rgb(34 139 230 / 20%);
-  box-shadow: 0 0 0 2px rgb(34 139 230 / 20%);
 
-  /* Markers are too small to tap. */
+  /* Marks are too small to tap. */
   &::after {
     content: "";
     position: absolute;
     inset: -12px;
+  }
+}
+
+.mark {
+  background: rgb(34 139 230 / 20%);
+  box-shadow: 0 0 0 2px rgb(34 139 230 / 20%);
+
+  /* Reaching further sideways would cover the one beside it. */
+  &[data-has-neighbors]::after {
+    inset: -12px -2px;
+  }
+}
+
+.webLink {
+  border-bottom: 2px solid rgb(34 139 230 / 60%);
+
+  /* Long addresses are easy enough to tap, and shouldn't take taps from other lines. */
+  &::after {
+    inset: -4px 0;
   }
 }
 

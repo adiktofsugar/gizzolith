@@ -1,4 +1,3 @@
-export { type FootnoteText, findFootnotes, type PdfFootnote } from "./footnotes.ts";
 export * from "./geometry.ts";
 export * from "./PdfFile.ts";
 export * from "./PositionMap.ts";

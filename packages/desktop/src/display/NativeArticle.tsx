@@ -2,7 +2,7 @@ import { type MouseEvent, useMemo, useRef, useState } from "react";
 import { NewTabOpener } from "../platform/NewTabOpener.ts";
 import { useService } from "../ui/hooks.ts";
 import { ArticleText } from "./ArticleText.tsx";
-import { FootnoteDrawer } from "./FootnoteDrawer.tsx";
+import { NoteDrawer } from "./NoteDrawer.tsx";
 import { type Footnote, findFootnote } from "./footnotes.ts";
 
 /** `html` must already be cleaned. */
@@ -39,15 +39,15 @@ export function NativeArticle({ html }: { html: string }) {
       <ArticleText onClick={handleClick}>
         <article ref={articleRef} dangerouslySetInnerHTML={articleHtml} />
       </ArticleText>
-      <FootnoteDrawer
+      <NoteDrawer
         opened={isFootnoteOpen}
-        marker={footnote?.marker ?? ""}
+        title={`Footnote ${footnote?.marker ?? ""}`}
         onClose={() => setIsFootnoteOpen(false)}
       >
         <ArticleText onClick={handleClick}>
           <div dangerouslySetInnerHTML={{ __html: footnote?.html ?? "" }} />
         </ArticleText>
-      </FootnoteDrawer>
+      </NoteDrawer>
     </>
   );
 }

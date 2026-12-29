@@ -29,6 +29,26 @@ const ANNOTATED_PDF = footnotePdf([
   },
 ]);
 
+const BOOKS = ["Leaves of the north", "Storms and gardens", "The patient rake"];
+
+/** Cites its references without linking to them. */
+const CITING_PDF = footnotePdf([
+  {
+    pieces: [
+      { text: "1 Introduction", x: 72, y: 80, size: 14 },
+      { text: "Leaves gather in the corner of the yard, as shown before [1]. Nobody has", x: 72, y: 110 },
+      { text: "moved them since the storm, though many have tried to do it [1-3]. The", x: 72, y: 123 },
+      { text: "wind brings more of them every day, and the pile keeps growing [2, 3].", x: 72, y: 136 },
+      { text: "References", x: 72, y: 180, size: 14 },
+      ...BOOKS.map((title, index) => ({
+        text: `[${index + 1}] A. Gardener. ${title}. Journal of Yards, 201${index}.`,
+        x: 72,
+        y: 205 + index * 18,
+      })),
+    ],
+  },
+], "Times-Roman");
+
 const LONG_PARAGRAPH = "Leaves gather in the corner of the yard, and nobody has moved them since the storm. ".repeat(20);
 const ESSAY = `<p>It begins<sup><a href="#fn:1">1</a></sup> with <a href="/posts/elsewhere">a link</a>.</p>
   <img src="/leaf.svg" alt="A leaf"><script>document.title = "Hijacked"</script>
@@ -46,6 +66,7 @@ function essaysFeed(): string {
     item("Damaged paper", "/damaged.pdf", "<p>A paper</p>"),
     item("Paper", "/paper.pdf", "<p>A paper</p>"),
     item("Annotated paper", "/annotated.pdf", "<p>A paper</p>"),
+    item("Citing paper", "/citing.pdf", "<p>A paper</p>"),
   ];
   return `<rss version="2.0"><channel><title>Essays</title><link>/</link>${items.join("")}</channel></rss>`;
 }
@@ -63,6 +84,7 @@ const pages: Record<string, () => string | Uint8Array> = {
   "/leaf.svg": () => LEAF,
   "/paper.pdf": () => LIBRARY_PDF.pdf,
   "/annotated.pdf": () => ANNOTATED_PDF,
+  "/citing.pdf": () => CITING_PDF,
   "/damaged.pdf": () => LIBRARY_PDF.pdf.subarray(0, LIBRARY_PDF.pdf.length / 2),
   "/garden": () => `<html><head><link rel="alternate" type="application/rss+xml" href="/garden/feed"></head></html>`,
   "/garden/feed": () => {

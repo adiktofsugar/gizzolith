@@ -4,9 +4,14 @@
   "private": true,
   "license": "AGPL-3.0-or-later",
   "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "scripts": {
     "install-worker": "wireit",
-    "build": "wireit"
+    "build": "wireit",
+    "check": "wireit",
+    "test": "wireit"
   },
   "wireit": {
     "install-worker": {
@@ -36,6 +41,44 @@
       "output": [
         "vendor/document-worker/build/**"
       ]
+    },
+    "check": {
+      "command": "tsc -p tsconfig.json",
+      "dependencies": [
+        "build",
+        "../reader-engine:build"
+      ],
+      "files": [
+        "src/**",
+        "test-support/**",
+        "../reader-engine/src/**",
+        "../reader-engine/test-support/**",
+        "scripts/**",
+        "tsconfig.json",
+        "../../tsconfig.base.json"
+      ],
+      "output": []
+    },
+    "test": {
+      "command": "vitest run",
+      "dependencies": [
+        "build",
+        "../reader-engine:build"
+      ],
+      "files": [
+        "src/**",
+        "test-support/**",
+        "../reader-engine/src/**",
+        "../reader-engine/test-support/**",
+        "vitest.config.ts"
+      ],
+      "output": []
     }
+  },
+  "dependencies": {
+    "@feed-reader/reader-engine": "workspace:*",
+    "fflate": "^0.8.4",
+    "hash-wasm": "^4.13.0",
+    "linkifyjs": "^4.4.0"
   }
 }

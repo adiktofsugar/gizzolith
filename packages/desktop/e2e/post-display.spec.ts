@@ -152,6 +152,47 @@ test("read a footnote in a PDF, and see it on the original page", async ({ page 
   await expect(page.getByTestId("Original page highlight")).toBeInViewport();
 });
 
+test("read what a PDF cites when it has no links, and step through a range", async ({ page }) => {
+  await openPost(page, "Citing paper");
+  const marks = page.getByRole("button", { name: "Reference 1", exact: true });
+  await expect(marks).toHaveCount(2);
+  await page.screenshot({ path: test.info().outputPath("marks.png") });
+
+  await marks.first().click();
+  const single = page.getByRole("dialog", { name: "Reference 1", exact: true });
+  await expect(single).toContainText("A. Gardener. Leaves of the north.");
+  await expect(single.getByRole("button", { name: "Next reference" })).toHaveCount(0);
+  await single.getByRole("button", { name: "Close note" }).click();
+  await expect(single).toBeHidden();
+
+  await marks.last().click();
+  const next = page.getByRole("button", { name: "Next reference" });
+  const previous = page.getByRole("button", { name: "Previous reference" });
+  await expect(page.getByRole("dialog", { name: "Reference 1 (1 of 3)" })).toBeInViewport({ ratio: 1 });
+  await expect(previous).toBeDisabled();
+  await page.waitForTimeout(300);
+  const nextBefore = await next.boundingBox();
+  await next.click();
+  await expect(page.getByRole("dialog", { name: "Reference 2 (2 of 3)" })).toContainText("Storms and gardens");
+  await next.click();
+  const last = page.getByRole("dialog", { name: "Reference 3 (3 of 3)" });
+  await expect(last.getByText("The patient rake")).toBeVisible();
+  await expect(last.getByText("Storms and gardens")).toBeHidden();
+  await expect(next).toBeDisabled();
+  expect(await next.boundingBox()).toEqual(nextBefore);
+  await page.screenshot({ path: test.info().outputPath("last-of-range.png") });
+  await previous.click();
+  await page.getByRole("button", { name: "See original" }).click();
+  await expect(page.getByRole("dialog", { name: "Page 1: Reference 2" })).toBeVisible();
+  await expect(page.getByTestId("Original page highlight")).toBeInViewport();
+});
+
+test("open the number that was tapped in a list of citations", async ({ page }) => {
+  await openPost(page, "Citing paper");
+  await page.getByRole("button", { name: "Reference 3", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Reference 3 (2 of 2)" })).toContainText("The patient rake");
+});
+
 test("find the PDF settings that are rarely needed under Advanced", async ({ page }) => {
   await openPost(page, "Paper");
   const firstPage = page.getByRole("img", { name: "Page 1", exact: true });

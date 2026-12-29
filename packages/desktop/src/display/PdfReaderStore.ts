@@ -1,13 +1,19 @@
 import {
+  findFootnotes,
+  type Mention,
+  overlapsAnyMark,
+  type PdfReferences,
+  readReferences,
+  type ReferenceTarget,
+  type WebLink,
+} from "@feed-reader/pdf-references";
+import {
   type Box,
   centerOf,
   DEFAULT_REFLOW_SETTINGS,
-  findFootnotes,
-  type FootnoteText,
   type PageImage,
   type PageWord,
   PdfFile,
-  type PdfFootnote,
   type Point,
   ReflowEngine,
   type ReflowedPage,
@@ -18,6 +24,7 @@ import {
 } from "@feed-reader/reader-engine";
 import { injectable } from "@needle-di/core";
 import { action, observable, observableRef, runInAction } from "mobx";
+import { createBrowserDocumentWorker } from "./browser-document-worker.ts";
 
 /** A place in the document that stays the same however the text is laid out. */
 export interface PdfPlace {
@@ -26,10 +33,22 @@ export interface PdfPlace {
   point: Point;
 }
 
-interface PlacedFootnote {
-  footnote: PdfFootnote;
-  /** Where the marker is, in pixels of the reflowed page. */
-  box: Box;
+/** Finds what a whole document refers to, which can take seconds. */
+export interface ReferenceFinder {
+  find(): Promise<PdfReferences>;
+  cancel(): void;
+}
+
+interface PlacedMark {
+  mention: Mention;
+  targetIndex: number;
+  /** In pixels of the reflowed page. Several when it's split between lines. */
+  boxes: Box[];
+}
+
+interface PlacedWebLink {
+  url: string;
+  boxes: Box[];
 }
 
 interface OriginalPage {
@@ -64,8 +83,10 @@ export class PdfReaderStore {
   @observableRef accessor settings: ReflowSettings = DEFAULT_REFLOW_SETTINGS;
   @observableRef accessor original: OriginalPage | null = null;
 
+  @observableRef private accessor references: PdfReferences = { mentions: [], webLinks: [] };
+
   /** Kept for every page drawn so far, since new settings only change where they appear. */
-  readonly #footnotes = new Map<number, PdfFootnote[]>();
+  readonly #footnotes = new Map<number, Mention[]>();
   readonly #shownPages = new Set<number>();
   /** Height divided by width, kept after a page is hidden so its space doesn't change. */
   readonly #pageShapes = new Map<number, number>();
@@ -76,8 +97,10 @@ export class PdfReaderStore {
   constructor(
     private readonly engine: ReflowEngine,
     private readonly file: PdfFile,
+    private readonly finder: ReferenceFinder,
   ) {
     this.pageCount = file.pageCount;
+    void this.#findReferences();
   }
 
   /** A blank page is normal in a sound file, but probably lost content in a repaired one. */
@@ -87,6 +110,7 @@ export class PdfReaderStore {
 
   close(): void {
     this.#isClosed = true;
+    this.finder.cancel();
     this.file.close();
   }
 
@@ -123,15 +147,20 @@ export class PdfReaderStore {
     this.pages.delete(pageIndex);
   }
 
-  /** Empty until the page is drawn. */
-  footnotesOn(pageIndex: number): PlacedFootnote[] {
-    const positions = this.pages.get(pageIndex)?.positions;
-    if (!positions) return [];
-    const footnotes = this.#footnotes.get(pageIndex) ?? [];
-    return footnotes.flatMap((footnote) => {
-      const box = positions.boxToReflowed(footnote.markerBox);
-      return box ? [{ footnote, box }] : [];
-    });
+  /** Empty until the page is drawn. Footnotes come first, and the rest once the whole document has been read. */
+  marksOn(pageIndex: number): PlacedMark[] {
+    const { mentions } = this.references;
+    const missed = (this.#footnotes.get(pageIndex) ?? []).filter((footnote) => !overlapsAnyMark(footnote, mentions));
+    return [...mentions, ...missed].flatMap((mention) =>
+      mention.marks
+        .filter((mark) => mark.pageIndex === pageIndex)
+        .map(({ boxes, targetIndex }) => ({ mention, targetIndex, boxes: this.#placeBoxes(pageIndex, boxes) })),
+    );
+  }
+
+  webLinksOn(pageIndex: number): PlacedWebLink[] {
+    const onPage = this.references.webLinks.filter((link: WebLink) => link.pageIndex === pageIndex);
+    return onPage.map(({ url, boxes }) => ({ url, boxes: this.#placeBoxes(pageIndex, boxes) }));
   }
 
   /** `point` is in pixels of the reflowed page, and `imageWidth` in physical pixels. */
@@ -147,8 +176,8 @@ export class PdfReaderStore {
   }
 
   @action
-  openOriginalNote(marker: string, note: FootnoteText, imageWidth: number): void {
-    this.#showOriginal(note.pageIndex, note.box, `Footnote ${marker}`, imageWidth);
+  openOriginalTarget(target: ReferenceTarget, description: string, imageWidth: number): void {
+    this.#showOriginal(target.pageIndex, target.box, description, imageWidth);
   }
 
   @action
@@ -162,10 +191,28 @@ export class PdfReaderStore {
     this.original = { pageIndex, image, highlight, description };
   }
 
+  #placeBoxes(pageIndex: number, boxes: Box[]): Box[] {
+    const positions = this.pages.get(pageIndex)?.positions;
+    return positions ? boxes.flatMap((box) => positions.boxToReflowed(box)) : [];
+  }
+
+  /** The document is still readable without them, so a failure only costs its references. */
+  async #findReferences(): Promise<void> {
+    try {
+      const references = await this.finder.find();
+      if (this.#isClosed) return;
+      runInAction(() => {
+        this.references = references;
+      });
+    } catch (error) {
+      if (!this.#isClosed) console.error("Could not find the PDF's references", error);
+    }
+  }
+
   /** The page is still readable without them, so a failure only costs its footnotes. */
   #findFootnotes(pageIndex: number): void {
     if (this.#footnotes.has(pageIndex)) return;
-    let footnotes: PdfFootnote[] = [];
+    let footnotes: Mention[] = [];
     try {
       footnotes = findFootnotes(this.file, pageIndex);
     } catch (error) {
@@ -224,6 +271,12 @@ export class PdfReaderStoreFactory {
   async create(contents: Uint8Array): Promise<PdfReaderStore> {
     this.#engine ??= ReflowEngine.load();
     const engine = await this.#engine;
-    return new PdfReaderStore(engine, new PdfFile(contents));
+    const file = new PdfFile(contents);
+    const starting = createBrowserDocumentWorker();
+    return new PdfReaderStore(engine, file, {
+      find: async () => readReferences(await (await starting).readStructuredText(contents)),
+      // A failure to start is reported by `find`.
+      cancel: () => void starting.then((worker) => worker.cancel(), () => {}),
+    });
   }
 }

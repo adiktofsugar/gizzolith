@@ -1,7 +1,8 @@
+import { PdfFile } from "@feed-reader/reader-engine";
 import { expect, test } from "vitest";
-import { type FootnotePage, footnotePdf } from "../../test-support/FootnotePdf.ts";
-import { findFootnotes, type PdfFootnote } from "../footnotes.ts";
-import { PdfFile } from "../PdfFile.ts";
+import { type FootnotePage, footnotePdf } from "../../../reader-engine/test-support/FootnotePdf.ts";
+import { findFootnotes } from "../footnotes.ts";
+import type { Mention } from "../references.ts";
 
 type Pieces = FootnotePage["pieces"];
 
@@ -10,7 +11,7 @@ const NOTE_SIZE = 8;
 const LEFT = 72;
 const LETTER_WIDTH = 0.6;
 
-function find(pages: FootnotePage[], pageIndex = 0): PdfFootnote[] {
+function find(pages: FootnotePage[], pageIndex = 0): Mention[] {
   const file = new PdfFile(footnotePdf(pages));
   try {
     return findFootnotes(file, pageIndex);
@@ -37,8 +38,8 @@ function note(marker: string, lines: string[], y: number, size = NOTE_SIZE): Pie
   ];
 }
 
-function summarize(footnotes: PdfFootnote[]): [marker: string, text: string][] {
-  return footnotes.map(({ marker, note: { text } }) => [marker, text]);
+function summarize(footnotes: Mention[]): [marker: string, text: string][] {
+  return footnotes.map(({ text, targets }) => [text, targets[0]!.text]);
 }
 
 test("pairs raised markers with the notes below them", () => {
@@ -54,8 +55,8 @@ test("pairs raised markers with the notes below them", () => {
     ["1", "A note that goes on for two lines."],
     ["2", "Another note."],
   ]);
-  const { markerBox } = footnotes[0]!;
-  expect(markerBox.x).toBeCloseTo(LEFT + 16 * BODY_SIZE * LETTER_WIDTH, 0);
+  const [markerBox] = footnotes[0]!.marks[0]!.boxes;
+  expect(markerBox!.x).toBeCloseTo(LEFT + 16 * BODY_SIZE * LETTER_WIDTH, 0);
 });
 
 test("ends a note at a wider gap when the text after it is the same size", () => {
@@ -65,6 +66,12 @@ test("ends a note at a wider gap when the text after it is the same size", () =>
     { text: "The next paragraph.", x: LEFT, y: 329 },
   ];
   expect(summarize(find([{ pieces }]))).toEqual([["1", "A note in the size of the text."]]);
+});
+
+test("links web addresses, but not file names", () => {
+  const pieces = [...marked("A claim.", "1", 100), ...note("1", ["In utils.py, from www.example.com."], 700)];
+  const [target] = find([{ pieces }])[0]!.targets;
+  expect(target!.links).toEqual([{ start: 18, end: 33, url: "https://www.example.com" }]);
 });
 
 test("lets several authors share a symbol", () => {
@@ -108,7 +115,7 @@ test("follows a link to a note on another page, even one whose label isn't raise
     },
   ];
   const [footnote, ...others] = find(pages);
-  expect(footnote).toMatchObject({ marker: "3", note: { pageIndex: 1, text: "The linked note." } });
+  expect(footnote).toMatchObject({ text: "3", targets: [{ pageIndex: 1, text: "The linked note." }] });
   expect(others).toEqual([]);
 });
 

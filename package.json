@@ -28,6 +28,7 @@
       "dependencies": [
         "./packages/core:test",
         "./packages/reader-engine:test",
+        "./packages/pdf-references:test",
         "./packages/desktop:test"
       ]
     },
@@ -40,6 +41,7 @@
       "dependencies": [
         "./packages/core:check",
         "./packages/reader-engine:check",
+        "./packages/pdf-references:check",
         "./packages/desktop:check"
       ]
     }

@@ -1,18 +1,9 @@
-import { type Box, boxAround, centerOf, squaredDistanceToBox } from "./geometry.ts";
-import type { PageLink, PdfFile, TextCharacter, TextLine } from "./PdfFile.ts";
+import type { Box, PageLink, PdfFile, TextCharacter, TextLine } from "@feed-reader/reader-engine";
+import { boxAround, centerOf, squaredDistanceToBox } from "@feed-reader/reader-engine/geometry";
+import { find } from "linkifyjs";
+import type { Mention, ReferenceTarget } from "./references.ts";
 
-export interface FootnoteText {
-  pageIndex: number;
-  /** In PDF points, like every box here. */
-  box: Box;
-  text: string;
-}
-
-export interface PdfFootnote {
-  marker: string;
-  markerBox: Box;
-  note: FootnoteText;
-}
+type FootnoteText = Pick<ReferenceTarget, "pageIndex" | "box" | "text">;
 
 type PdfText = Pick<PdfFile, "pageLines" | "pageLinks">;
 
@@ -237,13 +228,32 @@ function matchLabels(labels: Label[]): [marker: Label, note: Label][] {
   });
 }
 
-/** Finds the footnotes referred to on a page, using the PDF's links where it has them. */
-export function findFootnotes(pdf: PdfText, pageIndex: number): PdfFootnote[] {
+function isWebAddress(address: string): boolean {
+  // Otherwise "utils.py" counts as a site in Paraguay.
+  return /^(https?:\/\/|www\.)/i.test(address);
+}
+
+function toMention(marker: Label, note: FootnoteText, pageIndex: number): Mention {
+  const addresses = find(note.text, "url", { defaultProtocol: "https", validate: isWebAddress });
+  const links = addresses.map(({ start, end, href }) => ({ start, end, url: href }));
+  return {
+    kind: "footnote",
+    text: marker.text,
+    marks: [{ pageIndex, boxes: [marker.box], targetIndex: 0 }],
+    targets: [{ label: marker.text, links, ...note }],
+  };
+}
+
+/**
+ * Finds the footnotes referred to on a page, using the PDF's links where it has them. Zotero's worker only finds notes
+ * that are the last thing on a page, so it misses many in two columns.
+ */
+export function findFootnotes(pdf: PdfText, pageIndex: number): Mention[] {
   const lines = attachHangingLabels(pdf.pageLines(pageIndex));
   const labels = lines.flatMap(findLabels);
-  const footnotes = new Map<Label, PdfFootnote>();
+  const footnotes = new Map<Label, Mention>();
   const add = (marker: Label, note: FootnoteText) =>
-    footnotes.set(marker, { marker: marker.text, markerBox: marker.box, note });
+    footnotes.set(marker, toMention(marker, note, pageIndex));
 
   for (const link of pdf.pageLinks(pageIndex)) {
     const marker = labels.find((label) => squaredDistanceToBox(link.box, centerOf(label.box)) === 0);

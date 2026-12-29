@@ -23,6 +23,10 @@ export function boxAround(boxes: Box[]): Box {
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
+export function overlap(a: Box, b: Box): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
 export function squaredDistanceToBox(box: Box, point: Point): number {
   const distanceX = Math.max(box.x - point.x, 0, point.x - (box.x + box.width));
   const distanceY = Math.max(box.y - point.y, 0, point.y - (box.y + box.height));
