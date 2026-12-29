@@ -1,9 +1,9 @@
-import { ContentQueue, type ExtraSession, FeedStore, InboxStore, LabelingStore, type Post } from "@feed-reader/core";
+import { ContentQueue, type ExtraSession, FeedStore, InboxStore, PrioritizingStore, type Post } from "@feed-reader/core";
 import { Anchor, Button, Group, Loader, Stack, Text, Title } from "@mantine/core";
 import { observer } from "mobx-react-lite";
 import { useEffect } from "react";
 import { Link, useNavigate } from "react-router";
-import { PrioritizedPosts } from "./PrioritiesPage.tsx";
+import { PrioritizedPosts } from "./PrioritizedPosts.tsx";
 import { useReportedAction, useService } from "./hooks.ts";
 
 const SESSION_NAMES: Record<ExtraSession["source"], (count: number) => string> = {
@@ -16,7 +16,7 @@ function countOf(count: number): string {
   return count === 1 ? "1 post" : `${count} posts`;
 }
 
-const Unlabelable = observer(function Unlabelable() {
+const UnreadyPosts = observer(function UnreadyPosts() {
   const { pendingCount, failedCount } = useService(InboxStore);
   return (
     <>
@@ -42,7 +42,7 @@ export const InboxPage = observer(function InboxPage() {
   const feeds = useService(FeedStore);
   const inbox = useService(InboxStore);
   const queue = useService(ContentQueue);
-  const labeling = useService(LabelingStore);
+  const prioritizing = useService(PrioritizingStore);
   const navigate = useNavigate();
   const { run: load } = useReportedAction(() => inbox.load());
 
@@ -53,9 +53,9 @@ export const InboxPage = observer(function InboxPage() {
     // `load` is a new function each render.
   }, [revision, finishedCount]);
 
-  function startLabeling(posts: Post[]): void {
-    labeling.start(posts, { address: "/" });
-    void navigate("/label");
+  function startPrioritizing(posts: Post[]): void {
+    prioritizing.start(posts);
+    void navigate("/prioritize");
   }
 
   if (feeds.feeds.length === 0) {
@@ -70,24 +70,29 @@ export const InboxPage = observer(function InboxPage() {
   const { posts, extraSessions, pendingCount } = inbox;
   if (posts.length > 0) {
     return (
-      <Stack align="center" py="xl">
-        <Title order={2}>{countOf(posts.length)} to label</Title>
-        <Button autoFocus size="lg" onClick={() => startLabeling(posts)}>
-          Start
-        </Button>
-        <Unlabelable />
+      <Stack>
+        <Stack align="center" justify="center" gap="xl" mih="60vh">
+          <Title order={2} fz="clamp(2.5rem, 9vw, 5rem)" ta="center">
+            {countOf(posts.length)} to prioritize
+          </Title>
+          <Button autoFocus size="xl" onClick={() => startPrioritizing(posts)}>
+            Start
+          </Button>
+          <UnreadyPosts />
+        </Stack>
+        <PrioritizedPosts />
       </Stack>
     );
   }
   return (
     <Stack>
       {pendingCount === 0 && <Title order={2}>Your inbox is clear</Title>}
-      <Unlabelable />
+      <UnreadyPosts />
       {extraSessions.length > 0 && (
         <Group gap="xs">
-          <Text c="dimmed">Label some more:</Text>
+          <Text c="dimmed">Prioritize some more:</Text>
           {extraSessions.map(({ source, posts: extraPosts }) => (
-            <Button key={source} variant="default" size="compact-md" onClick={() => startLabeling(extraPosts)}>
+            <Button key={source} variant="default" size="compact-md" onClick={() => startPrioritizing(extraPosts)}>
               {SESSION_NAMES[source](extraPosts.length)}
             </Button>
           ))}

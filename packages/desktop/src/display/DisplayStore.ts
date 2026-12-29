@@ -52,7 +52,7 @@ export class DisplayStore {
     return this.post && this.queue.stateOf(this.post);
   }
 
-  /** Picks up changes made to the post's label, or to whether it's done. */
+  /** Picks up changes to whether the post is done. */
   async refreshPost(): Promise<void> {
     if (!this.post) return;
     const post = await this.library.findPost(this.post.feedId, this.post.id);

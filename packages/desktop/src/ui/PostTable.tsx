@@ -85,7 +85,7 @@ export const PostTable = observer(function PostTable({ filter, showFeed = true, 
   }, [filterContents, revision]);
 
   const { posts } = store;
-  useEffect(() => queue.prioritize(posts), [queue, posts]);
+  useEffect(() => queue.moveToFront(posts), [queue, posts]);
 
   if (!store.isLoaded) return null;
   if (posts.length === 0) {

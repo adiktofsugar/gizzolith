@@ -10,13 +10,11 @@ import { FeedPage } from "./FeedPage.tsx";
 import { FeedsPage } from "./FeedsPage.tsx";
 import { HistoryPage } from "./HistoryPage.tsx";
 import { InboxPage } from "./InboxPage.tsx";
-import { PrioritiesPage } from "./PrioritiesPage.tsx";
 import { TagPage, TagsPage } from "./TagsPage.tsx";
 import { useReportedAction, useService } from "./hooks.ts";
 
 const PAGES = [
   { address: "/", name: "Inbox" },
-  { address: "/priorities", name: "Priorities" },
   { address: "/tags", name: "Tags" },
   { address: "/posts", name: "Posts" },
   { address: "/history", name: "History" },
@@ -61,7 +59,6 @@ export function AppLayout() {
       <main>
         <Routes>
           <Route path="/" element={<InboxPage />} />
-          <Route path="/priorities" element={<PrioritiesPage />} />
           <Route path="/tags" element={<TagsPage />} />
           <Route path="/tags/:tag" element={<TagPage />} />
           <Route path="/posts" element={<AllPostsPage />} />

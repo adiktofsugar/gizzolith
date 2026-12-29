@@ -82,7 +82,7 @@ describe("ContentQueue", () => {
 
   it("moves posts in view ahead, and starts an opened one at once", async () => {
     await start([1, 2, 3, 4, 5, 6, 7].map((id) => unprepared(id)));
-    queue.prioritize([{ id: 7 }]);
+    queue.moveToFront([{ id: 7 }]);
     void queue.prepareNow(unprepared(6));
     expect(startedIds()).toEqual([1, 2, 3, 4, 6]);
     started[0]!.finish(READY);

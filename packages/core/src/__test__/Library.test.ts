@@ -94,11 +94,11 @@ describe("Library", () => {
     return post!.id;
   }
 
-  it("filters by excitement", async () => {
-    await library.setExcitement(await findPostId("Fresh news"), "high");
-    await library.setExcitement(await findPostId("Old news"), "low");
-    expect(await titles({ excitement: "high" })).toEqual(["Fresh news"]);
-    expect(await titles({ unlabeled: true })).toEqual(["100% real"]);
+  it("filters by priority", async () => {
+    await library.setPriority(await findPostId("Fresh news"), "high");
+    await library.setPriority(await findPostId("Old news"), "low");
+    expect(await titles({ priority: "high" })).toEqual(["Fresh news"]);
+    expect(await titles({ unprioritized: true })).toEqual(["100% real"]);
   });
 
   it("replaces a post's tags, and lists those in use on active feeds", async () => {
@@ -146,19 +146,16 @@ describe("Library", () => {
     expect(await library.pickRandomPosts({}, 2)).toHaveLength(2);
   });
 
-  it("changes a label without counting it again, and clears it", async () => {
+  it("changes a priority without counting it again", async () => {
     const postId = await findPostId("Fresh news");
-    await library.setExcitement(postId, "high");
-    const firstLabeledAt = clock.time;
+    await library.setPriority(postId, "high");
+    const firstPrioritizedAt = clock.time;
     clock.time += 1000;
-    await library.setExcitement(postId, "low");
-    const relabeled = await library.findPost(alpha.id, postId);
-    expect(relabeled?.excitement).toBe("low");
-    expect(await library.countSortedSince(firstLabeledAt)).toBe(1);
+    await library.setPriority(postId, "low");
+    const reprioritized = await library.findPost(alpha.id, postId);
+    expect(reprioritized?.priority).toBe("low");
+    expect(await library.countSortedSince(firstPrioritizedAt)).toBe(1);
     expect(await library.countSortedSince(clock.time)).toBe(0);
-
-    await library.clearExcitement(postId);
-    expect((await library.findPost(alpha.id, postId))?.excitement).toBeNull();
   });
 
   it("leaves out done posts until they're marked as not done, whether or not they were opened", async () => {
@@ -173,13 +170,13 @@ describe("Library", () => {
     expect(await titles({ unfinished: true })).toHaveLength(3);
   });
 
-  it("counts a post once when it's both labeled and done, by when it was labeled", async () => {
-    const labeledId = await findPostId("Fresh news");
-    await library.setExcitement(labeledId, "high");
+  it("counts a post once when it's both prioritized and done, by when it was prioritized", async () => {
+    const prioritizedId = await findPostId("Fresh news");
+    await library.setPriority(prioritizedId, "high");
     await library.markDone(await findPostId("Old news"));
     const firstDay = clock.time;
     clock.time += 1000;
-    await library.markDone(labeledId);
+    await library.markDone(prioritizedId);
     expect(await library.countSortedSince(firstDay)).toBe(2);
     expect(await library.countSortedSince(clock.time)).toBe(0);
   });

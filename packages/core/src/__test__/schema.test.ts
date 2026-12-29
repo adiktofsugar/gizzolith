@@ -34,7 +34,7 @@ it.each([
   ["feed", library, librarySchema.feed],
   ["post", library, librarySchema.post],
   ["event", library, librarySchema.event],
-  ["post_label", library, librarySchema.postLabel],
+  ["post_priority", library, librarySchema.postPriority],
   ["post_done", library, librarySchema.postDone],
   ["post_tag", library, librarySchema.postTag],
   ["post_progress", library, librarySchema.postProgress],

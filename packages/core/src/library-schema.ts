@@ -1,7 +1,7 @@
 import { index, integer, primaryKey, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
 import { desc } from "drizzle-orm";
 import { CONTENT_SOURCES, SAVED_CONTENT_STATUSES } from "./post-content.ts";
-import { EXCITEMENTS } from "./excitement.ts";
+import { PRIORITIES } from "./priority.ts";
 
 // Migrations create these tables, so a change here needs a new entry in migrations.ts.
 
@@ -54,12 +54,12 @@ export const event = sqliteTable(
   (table) => [index("event_by_post").on(table.postId, table.occurredAt)],
 );
 
-export const postLabel = sqliteTable("post_label", {
+export const postPriority = sqliteTable("post_priority", {
   postId: integer("post_id")
     .primaryKey()
     .references(() => post.id),
-  excitement: text("excitement", { enum: EXCITEMENTS }).notNull(),
-  labeledAt: integer("labeled_at").notNull(),
+  priority: text("priority", { enum: PRIORITIES }).notNull(),
+  prioritizedAt: integer("prioritized_at").notNull(),
 });
 
 /** Posts put away for good. Opening a post doesn't add it here. */

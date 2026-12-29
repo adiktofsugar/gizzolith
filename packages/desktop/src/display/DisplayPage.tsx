@@ -1,13 +1,12 @@
 import type { PostDetails } from "@feed-reader/core";
-import { Anchor, Button, Container, Group, Stack, Text, Title } from "@mantine/core";
-import { IconArrowUpRight, IconRotate } from "@tabler/icons-react";
+import { ActionIcon, Anchor, Button, Container, Group, Menu, Stack, Text, Title } from "@mantine/core";
+import { IconArrowUpRight, IconDots, IconRotate } from "@tabler/icons-react";
 import { observer } from "mobx-react-lite";
 import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { NewTabOpener } from "../platform/NewTabOpener.ts";
 import { useReportedAction, useService } from "../ui/hooks.ts";
 import { DoneButton } from "../ui/DoneButton.tsx";
-import { PostTitleMenu } from "../ui/PostTitleMenu.tsx";
 import { ContentMenuItems } from "./ContentMenuItems.tsx";
 import { ContentProgress } from "./ContentProgress.tsx";
 import { DisplayFooter } from "./DisplayFooter.tsx";
@@ -31,9 +30,16 @@ function PostHeading({ post, store }: { post: PostDetails; store: DisplayStore }
     <div>
       <Group justify="space-between" align="flex-start" wrap="nowrap">
         <Title order={1}>{post.title}</Title>
-        <PostTitleMenu post={post} onCleared={() => store.refreshPost()}>
-          <ContentMenuItems store={store} />
-        </PostTitleMenu>
+        <Menu position="bottom-end">
+          <Menu.Target>
+            <ActionIcon variant="subtle" color="gray" aria-label={`Options for ${post.title}`}>
+              <IconDots size={16} />
+            </ActionIcon>
+          </Menu.Target>
+          <Menu.Dropdown>
+            <ContentMenuItems store={store} />
+          </Menu.Dropdown>
+        </Menu>
       </Group>
       <Group gap="xs">
         <Anchor component={Link} to={`/feeds/${post.feedId}`} size="sm" c="dimmed">

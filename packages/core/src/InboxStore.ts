@@ -3,8 +3,8 @@ import { observable, observableRef, runInAction } from "mobx";
 import { Clock } from "./Clock.ts";
 import { Library, type Post, type PostFilter } from "./Library.ts";
 
-const UNSORTED: PostFilter = { unlabeled: true, unfinished: true };
-const TO_LABEL: PostFilter = { ...UNSORTED, contentStatus: "ready" };
+const UNSORTED: PostFilter = { unprioritized: true, unfinished: true };
+const TO_PRIORITIZE: PostFilter = { ...UNSORTED, contentStatus: "ready" };
 const DAILY_LIMIT = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -13,15 +13,15 @@ export interface ExtraSession {
   posts: Post[];
 }
 
-/** The few recent posts to label today, and what else could be labeled once they're done. */
+/** The few recent posts to prioritize today, and what else could be prioritized once they're done. */
 @injectable()
 export class InboxStore {
   @observableRef accessor posts: Post[] = [];
   /** Only filled once the inbox is clear, and only with sessions that have posts. */
   @observableRef accessor extraSessions: ExtraSession[] = [];
-  /** Recent posts that will need a label once their content is ready. */
+  /** Recent posts that will need a priority once their content is ready. */
   @observable accessor pendingCount = 0;
-  /** Recent posts that can't be labeled because their content couldn't be had. */
+  /** Recent posts that can't be prioritized because their content couldn't be had. */
   @observable accessor failedCount = 0;
   @observable accessor isLoaded = false;
 
@@ -40,14 +40,14 @@ export class InboxStore {
       this.library.countPosts({ ...recent, contentStatus: "pending" }),
       this.library.countPosts({ ...recent, contentStatus: "failed" }),
     ]);
-    const posts = remaining > 0 ? await this.library.listPosts({ ...recent, ...TO_LABEL }, remaining) : [];
+    const posts = remaining > 0 ? await this.library.listPosts({ ...recent, ...TO_PRIORITIZE }, remaining) : [];
     const extraSessions = posts.length === 0 ? await this.findExtraSessions() : [];
 
     if (request !== this.latestRequest) return;
     runInAction(() => {
       this.posts = posts;
       this.extraSessions = extraSessions;
-      // Once enough posts are labeled for today, the rest can wait.
+      // Once enough posts are prioritized for today, the rest can wait.
       this.pendingCount = remaining > 0 ? pendingCount : 0;
       this.failedCount = failedCount;
       this.isLoaded = true;
@@ -65,9 +65,9 @@ export class InboxStore {
     const weekAgo = this.daysAgo(7);
     const monthAgo = this.daysAgo(30);
     const [week, month, random] = await Promise.all([
-      this.library.listPosts({ ...TO_LABEL, since: weekAgo }, DAILY_LIMIT),
-      this.library.listPosts({ ...TO_LABEL, since: monthAgo, before: weekAgo }, DAILY_LIMIT),
-      this.library.pickRandomPosts({ ...TO_LABEL }, DAILY_LIMIT),
+      this.library.listPosts({ ...TO_PRIORITIZE, since: weekAgo }, DAILY_LIMIT),
+      this.library.listPosts({ ...TO_PRIORITIZE, since: monthAgo, before: weekAgo }, DAILY_LIMIT),
+      this.library.pickRandomPosts({ ...TO_PRIORITIZE }, DAILY_LIMIT),
     ]);
     const sessions: ExtraSession[] = [
       { source: "week", posts: week },

@@ -86,6 +86,11 @@ export const LIBRARY_MIGRATIONS: Migrations = [
       is_outdated INTEGER NOT NULL DEFAULT 0
     )`,
   ],
+  [
+    `ALTER TABLE post_label RENAME TO post_priority`,
+    `ALTER TABLE post_priority RENAME COLUMN excitement TO priority`,
+    `ALTER TABLE post_priority RENAME COLUMN labeled_at TO prioritized_at`,
+  ],
 ];
 
 export const CACHE_MIGRATIONS: Migrations = [

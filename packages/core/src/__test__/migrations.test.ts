@@ -6,7 +6,7 @@ import { Migrator } from "../Migrator.ts";
 
 const LAST_VERSION_WITH_CATEGORIES = 3;
 
-it("turns each level of a post's category into a tag, keeping its excitement", async () => {
+it("turns each level of a post's category into a tag, keeping its priority", async () => {
   const library = new InMemoryDatabase();
   const cache = new InMemoryDatabase();
   const oldMigrations = LIBRARY_MIGRATIONS.slice(0, LAST_VERSION_WITH_CATEGORIES);
@@ -23,6 +23,6 @@ it("turns each level of a post's category into a tag, keeping its excitement", a
   await new Migrator(library, cache, new FakeSnapshots()).migrate();
   const tags = await library.query({ sql: "SELECT post_id, name FROM post_tag ORDER BY post_id, name" });
   expect(tags).toEqual([[1, "learn"], [2, "keep up"], [2, "tech"]]);
-  const labels = await library.query({ sql: "SELECT * FROM post_label ORDER BY post_id" });
-  expect(labels).toEqual([[1, "high", 5], [2, "low", 6]]);
+  const priorities = await library.query({ sql: "SELECT post_id, priority, prioritized_at FROM post_priority ORDER BY post_id" });
+  expect(priorities).toEqual([[1, "high", 5], [2, "low", 6]]);
 });

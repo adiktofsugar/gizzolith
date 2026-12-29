@@ -20,7 +20,7 @@ const POST: PostDetails = {
   title: "Hello",
   author: null,
   date: 0,
-  excitement: null,
+  priority: null,
   lastOpenedAt: null,
   doneAt: null,
   readPercent: null,

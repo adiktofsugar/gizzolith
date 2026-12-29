@@ -14,7 +14,7 @@ const POST: Post = {
   title: "Hello",
   author: "Ann",
   date: Date.parse("2026-12-01T12:00:00Z"),
-  excitement: null,
+  priority: null,
   lastOpenedAt: null,
   doneAt: null,
   readPercent: null,
@@ -23,23 +23,23 @@ const POST: Post = {
 
 describe("PostTable", () => {
   const listPosts = vi.fn();
-  const setExcitement = vi.fn();
+  const setPriority = vi.fn();
   const markDone = vi.fn();
   const markNotDone = vi.fn();
-  const prioritize = vi.fn();
+  const moveToFront = vi.fn();
   const retry = vi.fn();
   const library = { listPosts } as unknown as Library;
 
   beforeEach(() => {
     listPosts.mockReset();
-    setExcitement.mockReset();
+    setPriority.mockReset();
   });
 
   function renderTable(showFeed = true): void {
     const services = new Map<Token<unknown>, unknown>([
       [FeedStore, { revision: 0 }],
-      [ContentQueue, { stateOf: (post: Post) => post.content ?? { status: "downloading" }, prioritize, retry }],
-      [PostEditor, { setExcitement, markDone, markNotDone }],
+      [ContentQueue, { stateOf: (post: Post) => post.content ?? { status: "downloading" }, moveToFront, retry }],
+      [PostEditor, { setPriority, markDone, markNotDone }],
       [PostListStoreFactory, { create: () => new PostListStore(library) }],
     ]);
     render(
@@ -80,7 +80,7 @@ describe("PostTable", () => {
     expect(within(rows[0]!).getByText("1 word")).toBeTruthy();
     expect(within(rows[1]!).getByText("Downloading")).toBeTruthy();
     expect(within(rows[2]!).getByText("Failed")).toBeTruthy();
-    expect(prioritize).toHaveBeenLastCalledWith(posts);
+    expect(moveToFront).toHaveBeenLastCalledWith(posts);
 
     await user.click(screen.getByRole("button", { name: "Why it failed: Gone" }));
     expect(await screen.findByText("The site answered with HTTP 403")).toBeTruthy();
@@ -94,8 +94,8 @@ describe("PostTable", () => {
   it("moves a post's priority up or down, as far as it goes", async () => {
     const user = userEvent.setup();
     listPosts.mockResolvedValue([
-      { ...POST, title: "Top", excitement: "high" },
-      { ...POST, id: 2, title: "Bottom", excitement: "low" },
+      { ...POST, title: "Top", priority: "high" },
+      { ...POST, id: 2, title: "Bottom", priority: "low" },
     ]);
     renderTable();
     expect(await screen.findByRole("button", { name: "Raise priority: Top" })).toHaveProperty("disabled", true);
@@ -103,7 +103,7 @@ describe("PostTable", () => {
 
     await user.click(screen.getByRole("button", { name: "Lower priority: Top" }));
     await user.click(screen.getByRole("button", { name: "Raise priority: Bottom" }));
-    expect(setExcitement.mock.calls).toEqual([[1, "mediocre"], [2, "mediocre"]]);
+    expect(setPriority.mock.calls).toEqual([[1, "mediocre"], [2, "mediocre"]]);
   });
 
   it("marks a post as done, or brings it back", async () => {

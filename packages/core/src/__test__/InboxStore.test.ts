@@ -35,21 +35,21 @@ describe("InboxStore", () => {
     await library.saveReadyContent(postId, { source: "feed", wordCount: 5, isChosen: false });
   }
 
-  async function labelInbox(): Promise<void> {
-    for (const post of inbox.posts) await library.setExcitement(post.id, "high");
+  async function prioritizeInbox(): Promise<void> {
+    for (const post of inbox.posts) await library.setPriority(post.id, "high");
     await inbox.load();
   }
 
-  it("asks for the ten newest posts, without refilling as they're labeled", async () => {
+  it("asks for the ten newest posts, without refilling as they're prioritized", async () => {
     expect(inbox.posts).toHaveLength(10);
     expect(inbox.posts[0]?.title).toBe("Recent 0");
 
     const [first] = inbox.posts;
-    await library.setExcitement(first!.id, "high");
+    await library.setPriority(first!.id, "high");
     await inbox.load();
     expect(inbox.posts).toHaveLength(9);
 
-    await library.setExcitement(first!.id, "low");
+    await library.setPriority(first!.id, "low");
     await inbox.load();
     expect(inbox.posts).toHaveLength(9);
   });
@@ -80,32 +80,32 @@ describe("InboxStore", () => {
     expect(inbox.pendingCount).toBe(0);
   });
 
-  it("doesn't wait for more posts once enough are labeled for today", async () => {
+  it("doesn't wait for more posts once enough are prioritized for today", async () => {
     const [last] = await library.listPosts({ text: "Recent 11" }, 1);
     await library.forgetContent(last!.id);
-    await labelInbox();
+    await prioritizeInbox();
     expect(inbox.pendingCount).toBe(0);
     expect(inbox.extraSessions.find(({ source }) => source === "week")?.posts).toHaveLength(1);
   });
 
   it("offers more once clear, by age and at random", async () => {
     expect(inbox.extraSessions).toEqual([]);
-    await labelInbox();
+    await prioritizeInbox();
     expect(inbox.posts).toEqual([]);
     const offered = inbox.extraSessions.map(({ source, posts }) => [source, posts.length]);
     expect(offered).toEqual([["week", 2], ["month", 1], ["random", 4]]);
   });
 
   it("asks for what's left of the week the next day", async () => {
-    await labelInbox();
+    await prioritizeInbox();
     clock.time += DAY_MS;
     await inbox.load();
     expect(inbox.posts.map((post) => post.title)).toEqual(["Recent 10", "Recent 11"]);
   });
 
-  it("counts older posts labeled today toward the limit", async () => {
+  it("counts older posts prioritized today toward the limit", async () => {
     const older = await library.listPosts({ before: clock.time - 7 * DAY_MS }, 10);
-    for (const post of older) await library.setExcitement(post.id, "high");
+    for (const post of older) await library.setPriority(post.id, "high");
     await inbox.load();
     expect(inbox.posts).toHaveLength(8);
   });

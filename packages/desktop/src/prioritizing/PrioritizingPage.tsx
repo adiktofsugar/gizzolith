@@ -1,16 +1,16 @@
-import { ContentQueue, type Excitement, LabelingStore, type Post } from "@feed-reader/core";
+import { ContentQueue, type Priority, PrioritizingStore, type Post } from "@feed-reader/core";
 import { Anchor, Container, Group, Kbd, Progress, Text, Title } from "@mantine/core";
 import { type HotkeyItem, useHotkeys } from "@mantine/hooks";
 import { observer } from "mobx-react-lite";
 import { Link, Navigate } from "react-router";
 import { describeWordCount } from "../content/word-count-text.ts";
 import { useReportedAction, useService } from "../ui/hooks.ts";
-import { ExcitementChoices } from "./ExcitementChoices.tsx";
-import classes from "./labeling.module.css";
+import { PriorityChoices } from "./PriorityChoices.tsx";
+import classes from "./prioritizing.module.css";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
 
-const EXCITEMENT_KEYS: [key: string, excitement: Excitement][] = [
+const PRIORITY_KEYS: [key: string, priority: Priority][] = [
   ["ArrowUp", "high"],
   ["ArrowLeft", "low"],
   ["ArrowRight", "mediocre"],
@@ -19,8 +19,8 @@ const EXCITEMENT_KEYS: [key: string, excitement: Excitement][] = [
   ["D", "mediocre"],
 ];
 
-function useLabelingKeys(store: LabelingStore): void {
-  const choose = useReportedAction((excitement: Excitement) => store.choose(excitement));
+function usePrioritizingKeys(store: PrioritizingStore): void {
+  const choose = useReportedAction((priority: Priority) => store.choose(priority));
 
   /** Holding a key down would otherwise race through several posts. */
   function onFirstPress(perform: () => void) {
@@ -30,7 +30,7 @@ function useLabelingKeys(store: LabelingStore): void {
   }
 
   useHotkeys([
-    ...EXCITEMENT_KEYS.map(([key, excitement]): HotkeyItem => [key, onFirstPress(() => choose.run(excitement))]),
+    ...PRIORITY_KEYS.map(([key, priority]): HotkeyItem => [key, onFirstPress(() => choose.run(priority))]),
     ["Space", onFirstPress(() => store.skip())],
   ]);
 }
@@ -44,7 +44,7 @@ const PostCard = observer(function PostCard({ post }: { post: Post }) {
         <Anchor
           component={Link}
           to={`/display/${post.feedId}/${post.id}`}
-          state={{ listAddress: "/label" }}
+          state={{ listAddress: "/prioritize" }}
           inherit
           c="inherit"
         >
@@ -63,25 +63,25 @@ const PostCard = observer(function PostCard({ post }: { post: Post }) {
   );
 });
 
-export const LabelingPage = observer(function LabelingPage() {
-  const store = useService(LabelingStore);
-  useLabelingKeys(store);
+export const PrioritizingPage = observer(function PrioritizingPage() {
+  const store = useService(PrioritizingStore);
+  usePrioritizingKeys(store);
 
-  const { post, posts, position, returnTo } = store;
-  if (!post) return <Navigate to={returnTo.address} state={returnTo.state} replace />;
+  const { post, posts, position } = store;
+  if (!post) return <Navigate to="/" replace />;
   return (
     <Container component="main" size="md" className={classes.page}>
       <Group wrap="nowrap">
-        <Progress value={(position / posts.length) * 100} flex={1} aria-label="Posts labeled" />
+        <Progress value={(position / posts.length) * 100} flex={1} aria-label="Posts prioritized" />
         <Text size="sm" c="dimmed">
           {position + 1} of {posts.length}
         </Text>
-        <Anchor component={Link} to={returnTo.address} state={returnTo.state} size="sm">
+        <Anchor component={Link} to="/" size="sm">
           Stop
         </Anchor>
       </Group>
       <PostCard post={post} />
-      <ExcitementChoices />
+      <PriorityChoices />
       <Text size="sm" c="dimmed" ta="center">
         Arrows or <Kbd>WASD</Kbd> to choose, <Kbd>Space</Kbd> to skip
       </Text>

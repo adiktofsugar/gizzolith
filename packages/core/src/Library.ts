@@ -4,8 +4,8 @@ import { Clock } from "./Clock.ts";
 import { LibraryDatabase } from "./Database.ts";
 import type { ContentKey } from "./ContentFiles.ts";
 import type { ParsedFeed, ParsedPost } from "./FeedParser.ts";
-import type { Excitement } from "./excitement.ts";
-import { event, feed, post, postContent, postDone, postLabel, postProgress, postTag } from "./library-schema.ts";
+import type { Priority } from "./priority.ts";
+import { event, feed, post, postContent, postDone, postPriority, postProgress, postTag } from "./library-schema.ts";
 import type { FeedSubscription } from "./opml.ts";
 import type { ContentSource, ContentStatus, SavedContent } from "./post-content.ts";
 
@@ -30,7 +30,7 @@ export interface Post {
   title: string;
   author: string | null;
   date: number;
-  excitement: Excitement | null;
+  priority: Priority | null;
   lastOpenedAt: number | null;
   doneAt: number | null;
   /** How much of the post has been read, out of 100. Null until some has. */
@@ -77,9 +77,9 @@ export interface PostDetails extends Post {
 export interface PostFilter {
   text?: string;
   feedId?: number;
-  excitement?: Excitement;
+  priority?: Priority;
   tag?: string;
-  unlabeled?: boolean;
+  unprioritized?: boolean;
   since?: number;
   before?: number;
   /** Leaves out posts marked as done. */
@@ -130,7 +130,7 @@ const postColumns = {
   title: post.title,
   author: post.author,
   date: post.sortAt,
-  excitement: postLabel.excitement,
+  priority: postPriority.priority,
   lastOpenedAt,
   doneAt: postDone.doneAt,
   readPercent: postProgress.percent,
@@ -152,15 +152,15 @@ function hasContentStatus(status: ContentStatus): SQL {
 }
 
 function matchesFilter(filter: PostFilter): SQL | undefined {
-  const { text = "", feedId, excitement, tag, unlabeled, since, before, unfinished, contentStatus, opened } = filter;
+  const { text = "", feedId, priority, tag, unprioritized, since, before, unfinished, contentStatus, opened } = filter;
   const words = text.split(/\s+/).filter(Boolean);
   // `and` leaves out conditions that are undefined.
   return and(
     opened ? isNotNull(lastOpenedAt) : isNull(feed.removedAt),
     feedId === undefined ? undefined : eq(post.feedId, feedId),
-    excitement && eq(postLabel.excitement, excitement),
+    priority && eq(postPriority.priority, priority),
     tag === undefined ? undefined : hasTag(tag),
-    unlabeled ? isNull(postLabel.postId) : undefined,
+    unprioritized ? isNull(postPriority.postId) : undefined,
     unfinished ? isNull(postDone.postId) : undefined,
     contentStatus && hasContentStatus(contentStatus),
     since === undefined ? undefined : gte(post.sortAt, since),
@@ -248,7 +248,7 @@ export class Library {
       .select({ ...postColumns, guid: post.guid, feedUrl: feed.url })
       .from(post)
       .innerJoin(feed, eq(feed.id, post.feedId))
-      .leftJoin(postLabel, eq(postLabel.postId, post.id))
+      .leftJoin(postPriority, eq(postPriority.postId, post.id))
       .leftJoin(postDone, eq(postDone.postId, post.id))
       .leftJoin(postProgress, eq(postProgress.postId, post.id))
       .leftJoin(postContent, eq(postContent.postId, post.id))
@@ -350,16 +350,12 @@ export class Library {
     await this.database.orm.insert(event).values({ postId, kind: "opened", occurredAt: this.clock.now() });
   }
 
-  async setExcitement(postId: number, excitement: Excitement): Promise<void> {
+  async setPriority(postId: number, priority: Priority): Promise<void> {
     await this.database.orm
-      .insert(postLabel)
-      .values({ postId, excitement, labeledAt: this.clock.now() })
-      // labeledAt keeps its first value, so changing an old label doesn't count as labeling another post today.
-      .onConflictDoUpdate({ target: postLabel.postId, set: { excitement } });
-  }
-
-  async clearExcitement(postId: number): Promise<void> {
-    await this.database.orm.delete(postLabel).where(eq(postLabel.postId, postId));
+      .insert(postPriority)
+      .values({ postId, priority, prioritizedAt: this.clock.now() })
+      // prioritizedAt keeps its first value, so changing a priority doesn't count as another post today.
+      .onConflictDoUpdate({ target: postPriority.postId, set: { priority } });
   }
 
   /** Lists every tag in use, alphabetically. */
@@ -403,15 +399,15 @@ export class Library {
     await this.database.orm.delete(postDone).where(eq(postDone.postId, postId));
   }
 
-  /** Counts posts that were labeled, or marked as done instead of being labeled. */
+  /** Counts posts that were prioritized, or marked as done instead of being prioritized. */
   async countSortedSince(time: number): Promise<number> {
-    const isDoneWithoutLabel = and(isNull(postLabel.postId), gte(postDone.doneAt, time));
+    const isDoneWithoutPriority = and(isNull(postPriority.postId), gte(postDone.doneAt, time));
     const counted = await this.database.orm
       .select({ total: count() })
       .from(post)
-      .leftJoin(postLabel, eq(postLabel.postId, post.id))
+      .leftJoin(postPriority, eq(postPriority.postId, post.id))
       .leftJoin(postDone, eq(postDone.postId, post.id))
-      .where(or(gte(postLabel.labeledAt, time), isDoneWithoutLabel))
+      .where(or(gte(postPriority.prioritizedAt, time), isDoneWithoutPriority))
       .get();
     return counted?.total ?? 0;
   }
@@ -421,7 +417,7 @@ export class Library {
       .select(postColumns)
       .from(post)
       .innerJoin(feed, eq(feed.id, post.feedId))
-      .leftJoin(postLabel, eq(postLabel.postId, post.id))
+      .leftJoin(postPriority, eq(postPriority.postId, post.id))
       .leftJoin(postDone, eq(postDone.postId, post.id))
       .leftJoin(postProgress, eq(postProgress.postId, post.id))
       .leftJoin(postContent, eq(postContent.postId, post.id))

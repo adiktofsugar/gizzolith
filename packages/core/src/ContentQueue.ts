@@ -55,7 +55,7 @@ export class ContentQueue {
   }
 
   /** Moves posts that are in view ahead of the rest. */
-  prioritize(posts: Pick<Post, "id">[]): void {
+  moveToFront(posts: Pick<Post, "id">[]): void {
     const ids = new Set(posts.map((post) => post.id));
     const first = this.waiting.filter((post) => ids.has(post.id));
     const rest = this.waiting.filter((post) => !ids.has(post.id));
