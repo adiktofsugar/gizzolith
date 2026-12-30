@@ -1,4 +1,5 @@
 import {
+  AsyncState,
   type ContentBody,
   ContentQueue,
   type ContentSource,
@@ -6,11 +7,12 @@ import {
   Library,
   MainContent,
   mobxFlow,
+  type Outcome,
   type PostDetails,
   PostEditor,
 } from "@feed-reader/core";
 import { inject, injectable } from "@needle-di/core";
-import { action, computed, flow, flowResult, observable, observableRef, runInAction } from "mobx";
+import { action, computed, flow, flowResult, observable, observableRef } from "mobx";
 
 const EMPTY_CONTENT: ContentBody = { kind: "html", html: "" };
 
@@ -20,7 +22,14 @@ export class DisplayStore {
   @observableRef accessor content: ContentBody | null = null;
   /** The versions of the post that the reader can choose from. */
   @observableRef accessor sources: ContentSource[] = [];
+  /** Whether the post was looked up, even if it doesn't exist. */
   @observable accessor isLoaded = false;
+  readonly asyncStates = {
+    open: new AsyncState(),
+    changeContent: new AsyncState(),
+    refreshPost: new AsyncState(),
+    resetReadPercent: new AsyncState(),
+  };
 
   /** The furthest reached since opening, from 0 to 1. */
   @observable private accessor readFraction = 0;
@@ -29,7 +38,7 @@ export class DisplayStore {
   hasReset = false;
   private hasLeft = false;
   private isRecorded = false;
-  private opening: Promise<void> | null = null;
+  private opening: Promise<Outcome<void>> | null = null;
 
   constructor(
     private readonly library: Library,
@@ -38,10 +47,10 @@ export class DisplayStore {
     private readonly editor: PostEditor,
   ) {}
 
-  /** Opening again does nothing, so React repeating an effect can't add to the reading history. */
-  open(feedId: number, postId: number): Promise<void> {
+  /** Opening again does nothing unless it failed, so React repeating an effect can't add to the reading history. */
+  open(feedId: number, postId: number): Promise<Outcome<void>> {
     this.hasLeft = false;
-    this.opening ??= flowResult(this.load(feedId, postId));
+    this.opening ??= this.startOpening(feedId, postId);
     return this.opening;
   }
 
@@ -55,22 +64,20 @@ export class DisplayStore {
   }
 
   /** Picks up changes to whether the post is done. */
-  async refreshPost(): Promise<void> {
-    if (!this.post) return;
-    const post = await this.library.findPost(this.post.feedId, this.post.id);
-    runInAction(() => (this.post = post));
+  refreshPost(): Promise<Outcome<void>> {
+    return this.asyncStates.refreshPost.run(() => flowResult(this.reloadPost()));
   }
 
-  async useSource(source: ContentSource): Promise<void> {
-    await this.replaceContent((post) => this.queue.useSource(post, source));
+  useSource(source: ContentSource): Promise<Outcome<void>> {
+    return this.replaceContent((post) => this.queue.useSource(post, source));
   }
 
-  async retry(): Promise<void> {
-    await this.replaceContent((post) => this.queue.retry(post));
+  retry(): Promise<Outcome<void>> {
+    return this.replaceContent((post) => this.queue.retry(post));
   }
 
-  async recalculate(): Promise<void> {
-    await this.replaceContent((post) => this.queue.recalculate(post));
+  recalculate(): Promise<Outcome<void>> {
+    return this.replaceContent((post) => this.queue.recalculate(post));
   }
 
   /** The furthest the post has been read, now or before, out of 100. */
@@ -90,36 +97,45 @@ export class DisplayStore {
     this.savedReadPercent = percent;
   }
 
-  async resetReadPercent(): Promise<void> {
-    const post = this.post;
-    if (!post) return;
-    await this.editor.resetReadPercent(post.id);
-    this.hasReset = true;
-    this.savedReadPercent = 0;
-    runInAction(() => {
-      this.readFraction = 0;
-      this.post = { ...post, readPercent: null };
-    });
+  resetReadPercent(): Promise<Outcome<void>> {
+    return this.asyncStates.resetReadPercent.run(() => flowResult(this.startOver()));
   }
 
-  private replaceContent(change: (post: PostDetails) => Promise<void>): Promise<void> {
-    return flowResult(this.changeAndShow(change));
+  private async startOpening(feedId: number, postId: number): Promise<Outcome<void>> {
+    const outcome = await this.asyncStates.open.run(() => flowResult(this.load(feedId, postId)));
+    if (!outcome.isOk) this.opening = null;
+    return outcome;
+  }
+
+  private replaceContent(change: (post: PostDetails) => Promise<void>): Promise<Outcome<void>> {
+    return this.asyncStates.changeContent.run(() => flowResult(this.changeAndShow(change)));
+  }
+
+  @flow private *reloadPost() {
+    if (!this.post) return;
+    this.post = yield* mobxFlow(this.library.findPost(this.post.feedId, this.post.id));
+  }
+
+  @flow private *startOver() {
+    const { post } = this;
+    if (!post) return;
+    yield* mobxFlow(this.editor.resetReadPercent(post.id));
+    this.hasReset = true;
+    this.savedReadPercent = 0;
+    this.readFraction = 0;
+    this.post = { ...post, readPercent: null };
   }
 
   @flow private *load(feedId: number, postId: number) {
-    try {
-      const post = yield* mobxFlow(this.library.findPost(feedId, postId));
-      if (!post) return;
-      this.post = post;
-      this.savedReadPercent = post.readPercent ?? 0;
-      this.isLoaded = true;
-      this.sources = yield* mobxFlow(this.mainContent.findSources(post));
-      const isSettled = this.state?.status === "ready" || this.state?.status === "failed";
-      if (!isSettled) yield* mobxFlow(this.queue.prepareNow(post));
-      yield* mobxFlow(this.showContent(post));
-    } finally {
-      this.isLoaded = true;
-    }
+    const post = yield* mobxFlow(this.library.findPost(feedId, postId));
+    this.isLoaded = true;
+    if (!post) return;
+    this.post = post;
+    this.savedReadPercent = post.readPercent ?? 0;
+    this.sources = yield* mobxFlow(this.mainContent.findSources(post));
+    const isSettled = this.state?.status === "ready" || this.state?.status === "failed";
+    if (!isSettled) yield* mobxFlow(this.queue.prepareNow(post));
+    yield* this.showContent(post);
   }
 
   @flow private *changeAndShow(change: (post: PostDetails) => Promise<void>) {
@@ -129,22 +145,25 @@ export class DisplayStore {
     this.readFraction = 0;
     yield* mobxFlow(change(post));
     this.sources = yield* mobxFlow(this.mainContent.findSources(post));
-    yield* mobxFlow(this.showContent(post));
+    yield* this.showContent(post);
+    // This also makes up for a failure to open the post.
+    this.asyncStates.open.clearError();
   }
 
-  private async showContent(post: PostDetails): Promise<void> {
-    let content = await this.loadContent(post);
+  /** Only runs as part of a flow. */
+  private *showContent(post: PostDetails) {
+    let content = yield* mobxFlow(this.loadContent(post));
     const wasRemoved = content === null && this.state?.status === "ready" && !this.isKnownEmpty;
     if (wasRemoved) {
-      await this.queue.prepareNow(post, {});
-      content = await this.loadContent(post);
+      yield* mobxFlow(this.queue.prepareNow(post, {}));
+      content = yield* mobxFlow(this.loadContent(post));
     }
     if (this.isKnownEmpty) content ??= EMPTY_CONTENT;
     if (!content || this.hasLeft) return;
-    runInAction(() => (this.content = content));
+    this.content = content;
     if (this.isRecorded) return;
     this.isRecorded = true;
-    await this.library.recordOpened(post.id);
+    yield* mobxFlow(this.library.recordOpened(post.id));
   }
 
   /** Whether the feed is all there is and it had no words, so preparing again would find nothing new. */

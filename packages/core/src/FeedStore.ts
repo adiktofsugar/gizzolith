@@ -1,11 +1,13 @@
 import { inject, injectable } from "@needle-di/core";
-import { action, computed, observable, observableRef, runInAction } from "mobx";
+import { action, computed, flow, flowResult, observable, observableRef } from "mobx";
 import pMap from "p-map";
+import { AsyncState, type Outcome } from "./AsyncState.ts";
 import { ContentCache } from "./ContentCache.ts";
 import { ContentQueue } from "./ContentQueue.ts";
 import { FeedFetcher, type FetchedFeed } from "./FeedFetcher.ts";
 import { type Feed, Library } from "./Library.ts";
 import { LibrarySnapshots } from "./LibrarySnapshots.ts";
+import { mobxFlow } from "./mobx-flow.ts";
 import { readOpml, writeOpml } from "./opml.ts";
 import { describeError } from "./plain-text.ts";
 import { normalizeFeedAddress } from "./web-address.ts";
@@ -17,12 +19,26 @@ export interface RefreshProgress {
   total: number;
 }
 
+/** As much of a browser's `File` as importing needs. */
+interface TextFile {
+  text(): Promise<string>;
+}
+
 @injectable()
 export class FeedStore {
   @observableRef accessor allFeeds: Feed[] = [];
   @observableRef accessor refreshProgress: RefreshProgress | null = null;
   /** Goes up whenever stored posts may have changed, so lists know to reload. */
   @observable accessor revision = 0;
+  readonly asyncStates = {
+    load: new AsyncState(),
+    addFeed: new AsyncState(),
+    importOpml: new AsyncState(),
+    refresh: new AsyncState(),
+    renameFeed: new AsyncState(),
+    removeFeed: new AsyncState(),
+    restoreFeed: new AsyncState(),
+  };
 
   constructor(
     private readonly library = inject(Library),
@@ -44,12 +60,8 @@ export class FeedStore {
     return this.refreshProgress !== null;
   }
 
-  async load(): Promise<void> {
-    const allFeeds = await this.library.listFeeds();
-    runInAction(() => {
-      this.allFeeds = allFeeds;
-      this.revision += 1;
-    });
+  load(): Promise<Outcome<void>> {
+    return this.asyncStates.load.run(() => flowResult(this.fetchFeeds()));
   }
 
   /** Makes lists reload after something other than a feed changed what they show. */
@@ -57,7 +69,54 @@ export class FeedStore {
     this.revision += 1;
   }
 
-  async addFeed(input: string): Promise<Feed> {
+  addFeed(input: string): Promise<Outcome<Feed>> {
+    return this.asyncStates.addFeed.run(() => this.findAndSubscribe(input));
+  }
+
+  /** The result is how many feeds were new. */
+  importOpml(file: TextFile): Promise<Outcome<number>> {
+    return this.asyncStates.importOpml.run(() => this.subscribeToAll(file));
+  }
+
+  exportOpml(): string {
+    return writeOpml(this.feeds);
+  }
+
+  refreshAll(): Promise<Outcome<void>> {
+    return this.asyncStates.refresh.run(async () => {
+      await this.snapshots.takeDaily();
+      await this.refresh(this.feeds);
+    });
+  }
+
+  renameFeed(feedId: number, title: string): Promise<Outcome<void>> {
+    const newTitle = title.trim() || null;
+    return this.asyncStates.renameFeed.run(async () => {
+      await this.library.renameFeed(feedId, newTitle);
+      await flowResult(this.fetchFeeds());
+    });
+  }
+
+  removeFeed(feedId: number): Promise<Outcome<void>> {
+    return this.asyncStates.removeFeed.run(async () => {
+      await this.library.removeFeed(feedId);
+      await flowResult(this.fetchFeeds());
+    });
+  }
+
+  restoreFeed(feedId: number): Promise<Outcome<void>> {
+    return this.asyncStates.restoreFeed.run(async () => {
+      await this.library.restoreFeed(feedId);
+      await flowResult(this.fetchFeeds());
+    });
+  }
+
+  @flow private *fetchFeeds() {
+    this.allFeeds = yield* mobxFlow(this.library.listFeeds());
+    this.revision += 1;
+  }
+
+  private async findAndSubscribe(input: string): Promise<Feed> {
     const fetched = await this.fetcher.find(input);
     const alreadyAdded = this.feeds.find((feed) => feed.url === fetched.url);
     if (alreadyAdded) throw new Error(`You already have ${alreadyAdded.title}`);
@@ -68,14 +127,13 @@ export class FeedStore {
       siteUrl: fetched.parsed.siteUrl,
     });
     await this.save(feed.id, fetched);
-    await this.load();
+    await flowResult(this.fetchFeeds());
     await this.queue.start({ retryFailed: false });
     return feed;
   }
 
-  /** Returns how many feeds were new. */
-  async importOpml(text: string): Promise<number> {
-    const subscriptions = readOpml(text);
+  private async subscribeToAll(file: TextFile): Promise<number> {
+    const subscriptions = readOpml(await file.text());
     if (subscriptions.length === 0) throw new Error("That file doesn't list any feeds");
 
     const activeUrls = new Set(this.feeds.map((feed) => feed.url));
@@ -87,45 +145,21 @@ export class FeedStore {
       addedFeeds.push(await this.library.subscribe({ ...subscription, url }));
     }
 
-    await this.load();
+    await flowResult(this.fetchFeeds());
     await this.refresh(addedFeeds);
     return addedFeeds.length;
   }
 
-  exportOpml(): string {
-    return writeOpml(this.feeds);
-  }
-
-  async refreshAll(): Promise<void> {
-    await this.snapshots.takeDaily();
-    await this.refresh(this.feeds);
-  }
-
-  async refresh(feeds: Feed[]): Promise<void> {
+  private async refresh(feeds: Feed[]): Promise<void> {
     if (this.isRefreshing || feeds.length === 0) return;
     this.setProgress({ done: 0, total: feeds.length });
     try {
       await pMap(feeds, (feed) => this.refreshOne(feed), { concurrency: CONCURRENT_FETCHES });
     } finally {
       this.setProgress(null);
-      await this.load();
+      await flowResult(this.fetchFeeds());
     }
     await this.queue.start({ retryFailed: true });
-  }
-
-  async renameFeed(feedId: number, title: string): Promise<void> {
-    await this.library.renameFeed(feedId, title.trim() || null);
-    await this.load();
-  }
-
-  async removeFeed(feedId: number): Promise<void> {
-    await this.library.removeFeed(feedId);
-    await this.load();
-  }
-
-  async restoreFeed(feedId: number): Promise<void> {
-    await this.library.restoreFeed(feedId);
-    await this.load();
   }
 
   private async refreshOne(feed: Feed): Promise<void> {

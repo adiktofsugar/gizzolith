@@ -127,7 +127,7 @@ class ReferenceReader {
     if (!(end - start > 1 && end - start <= LARGEST_RANGE)) return [];
     this.#numberedEntries ??= this.#findNumberedEntries();
     const targets: ReferenceTarget[] = [];
-    for (let number = start + 1; number < end; number++) {
+    for (let number = start + 1; number < end; number += 1) {
       const path = this.#numberedEntries.get(number);
       const text = path && getLogicalBlockText(this.#document, path);
       const target = path && this.#readTarget("citation", path, text ?? "", String(number));

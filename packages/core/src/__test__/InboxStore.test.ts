@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { FakeClock } from "../../test-support/FakeClock.ts";
 import { MigratedDatabases } from "../../test-support/MigratedDatabases.ts";
+import { resultOf } from "../../test-support/result-of.ts";
 import { sampleFeed, samplePost } from "../../test-support/sample-feeds.ts";
 import { InboxStore } from "../InboxStore.ts";
 import { Library } from "../Library.ts";
@@ -37,13 +38,13 @@ describe("InboxStore", () => {
   }
 
   async function pickTitles(): Promise<string[]> {
-    const batch = await inbox.pickBatch();
+    const batch = await resultOf(inbox.pickBatch());
     return batch.map((post) => post.title);
   }
 
   async function prioritizeBatch(): Promise<void> {
     const prioritizing = new PrioritizingStore(library);
-    prioritizing.start(await inbox.pickBatch());
+    prioritizing.start(await resultOf(inbox.pickBatch()));
     while (prioritizing.post) await prioritizing.choose("high");
     await inbox.load();
   }
@@ -62,7 +63,7 @@ describe("InboxStore", () => {
   });
 
   it("keeps a post that was only opened, drops one that's done, and takes back one whose priority was cleared", async () => {
-    const [first, second] = await inbox.pickBatch();
+    const [first, second] = await resultOf(inbox.pickBatch());
     await library.recordOpened(first!.id);
     await library.markDone(second!.id);
     expect((await pickTitles()).slice(0, 2)).toEqual(["Recent 0", "Recent 2"]);
@@ -74,7 +75,7 @@ describe("InboxStore", () => {
   });
 
   it("leaves out posts without content, and picks them up once they're ready", async () => {
-    const [pending, failed] = await inbox.pickBatch();
+    const [pending, failed] = await resultOf(inbox.pickBatch());
     await library.forgetContent(pending!.id);
     await library.saveContentFailure(failed!.id, { problem: "Gone", choice: null, isWorthRetrying: false }, false);
     await inbox.load();
@@ -102,7 +103,7 @@ describe("InboxStore", () => {
 
   it("asks prominently until a batch is finished, then again the next day", async () => {
     expect(inbox.isPromptBig).toBe(true);
-    const [first] = await inbox.pickBatch();
+    const [first] = await resultOf(inbox.pickBatch());
     await library.setPriority(first!.id, "high");
     await inbox.load();
     expect(inbox.isPromptBig).toBe(true);

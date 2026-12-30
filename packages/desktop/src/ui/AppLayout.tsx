@@ -7,12 +7,13 @@ import { Link, Route, Routes } from "react-router";
 import { StoragePage } from "../storage/StoragePage.tsx";
 import { AddFeedDialog } from "./AddFeedDialog.tsx";
 import { AllPostsPage } from "./AllPostsPage.tsx";
+import { ErrorAlert } from "./ErrorAlert.tsx";
 import { FeedPage } from "./FeedPage.tsx";
 import { FeedsPage } from "./FeedsPage.tsx";
 import { HistoryPage } from "./HistoryPage.tsx";
 import { HomePage } from "./HomePage.tsx";
 import { TagPage, TagsPage } from "./TagsPage.tsx";
-import { useReportedAction, useService } from "./hooks.ts";
+import { useService } from "./hooks.ts";
 
 const PAGES = [
   { address: "/", name: "Home" },
@@ -25,18 +26,22 @@ const PAGES = [
 
 const RefreshButton = observer(function RefreshButton() {
   const store = useService(FeedStore);
-  const refresh = useReportedAction(() => store.refreshAll());
   const progress = store.refreshProgress;
   return (
     <Button
       variant="default"
       leftSection={<IconRefresh size={16} />}
       disabled={store.isRefreshing || store.feeds.length === 0}
-      onClick={refresh.run}
+      onClick={() => void store.refreshAll()}
     >
       {progress ? `Refreshing ${progress.done}/${progress.total}` : "Refresh all"}
     </Button>
   );
+});
+
+const RefreshError = observer(function RefreshError() {
+  const { refresh } = useService(FeedStore).asyncStates;
+  return <ErrorAlert title="Couldn't refresh your feeds" error={refresh.error} onClose={() => refresh.clearError()} />;
 });
 
 export function AppLayout() {
@@ -58,6 +63,7 @@ export function AppLayout() {
           </Button>
         </Group>
       </Group>
+      <RefreshError />
       <main>
         <Routes>
           <Route path="/" element={<HomePage />} />

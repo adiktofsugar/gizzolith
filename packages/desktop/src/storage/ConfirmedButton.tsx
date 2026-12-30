@@ -1,27 +1,37 @@
 import { Button, type ButtonProps, Group, Modal, Stack } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import type { ReactNode } from "react";
-import { useReportedAction } from "../ui/hooks.ts";
 
 interface ConfirmedButtonProps extends Pick<ButtonProps, "variant" | "color" | "disabled" | "leftSection"> {
   name: string;
   question: string;
   confirmName: string;
-  action: () => Promise<void>;
+  action: () => void;
+  isRunning: boolean;
   /** What to know before confirming. */
   children: ReactNode;
 }
 
-export function ConfirmedButton({ name, question, confirmName, action, children, ...style }: ConfirmedButtonProps) {
+export function ConfirmedButton({
+  name,
+  question,
+  confirmName,
+  action,
+  isRunning,
+  children,
+  ...style
+}: ConfirmedButtonProps) {
   const [isConfirming, dialog] = useDisclosure(false);
-  const perform = useReportedAction(async () => {
+
+  function confirm(): void {
     dialog.close();
-    await action();
-  });
+    action();
+  }
+
   return (
     <>
       <Group>
-        <Button {...style} loading={perform.isRunning} onClick={dialog.open}>
+        <Button {...style} loading={isRunning} onClick={dialog.open}>
           {name}
         </Button>
       </Group>
@@ -32,7 +42,7 @@ export function ConfirmedButton({ name, question, confirmName, action, children,
             <Button variant="default" onClick={dialog.close}>
               Cancel
             </Button>
-            <Button color="red" onClick={() => perform.run()}>
+            <Button color="red" onClick={confirm}>
               {confirmName}
             </Button>
           </Group>

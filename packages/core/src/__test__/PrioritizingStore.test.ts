@@ -32,9 +32,11 @@ describe("PrioritizingStore", () => {
 
   it("stays on the post when saving fails", async () => {
     setPriority.mockRejectedValueOnce(new Error("offline"));
-    await expect(store.choose("high")).rejects.toThrow("offline");
+    await store.choose("high");
+    expect(store.asyncStates.choose.error).toEqual(new Error("offline"));
     expect(store.post?.id).toBe(1);
     await store.choose("high");
+    expect(store.asyncStates.choose.error).toBeNull();
     expect(store.post?.id).toBe(2);
   });
 

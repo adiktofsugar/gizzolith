@@ -23,7 +23,7 @@ it("takes one snapshot a day, keeps a week of them, and never prunes pre-migrati
   const snapshotFolder = join(folder, "snapshots");
   const snapshots = new SnapshotFolder(snapshotFolder, library);
   snapshots.takeBeforeMigration(1, new Date("2026-11-30T09:00:00Z"));
-  for (let day = 1; day <= 9; day++) {
+  for (let day = 1; day <= 9; day += 1) {
     const date = `2026-12-0${day}`;
     snapshots.takeDaily(new Date(`${date}T08:00:00Z`));
     snapshots.takeDaily(new Date(`${date}T20:00:00Z`));

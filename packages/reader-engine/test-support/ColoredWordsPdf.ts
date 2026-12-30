@@ -58,7 +58,7 @@ export class ColoredWordsPdf {
     const commands: string[] = [];
 
     for (const left of columnLefts) {
-      for (let line = 0; line < LINES_PER_COLUMN; line++) {
+      for (let line = 0; line < LINES_PER_COLUMN; line += 1) {
         const baseline = TOP + line * LINE_HEIGHT;
         let x = left;
         while (true) {

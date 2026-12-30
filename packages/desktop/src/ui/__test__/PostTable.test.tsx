@@ -144,9 +144,13 @@ describe("PostTable", () => {
     expect(await screen.findByText("Nothing here")).toBeTruthy();
   });
 
-  it("reports a failure to load", async () => {
-    listPosts.mockRejectedValue(new Error("The dev server isn't responding"));
+  it("shows a failure to load in place of the posts, until trying again works", async () => {
+    listPosts.mockRejectedValueOnce(new Error("The dev server isn't responding")).mockResolvedValue([POST]);
     renderTable();
-    expect(await screen.findByText("The dev server isn't responding")).toBeTruthy();
+    const alert = within(await screen.findByRole("alert"));
+    expect(alert.getByText("The dev server isn't responding")).toBeTruthy();
+    await userEvent.click(alert.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("link", { name: "Hello" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

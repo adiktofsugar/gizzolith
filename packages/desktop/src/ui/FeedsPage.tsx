@@ -4,7 +4,9 @@ import { observer } from "mobx-react-lite";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import classes from "./PostTable.module.css";
-import { useReportedAction, useService } from "./hooks.ts";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { useService } from "./hooks.ts";
+import { useClearedErrors } from "./use-cleared-errors.ts";
 
 function downloadText(name: string, text: string): void {
   const objectUrl = URL.createObjectURL(new Blob([text], { type: "text/x-opml" }));
@@ -37,7 +39,8 @@ function FeedRow({ feed, children }: { feed: Feed; children?: ReactNode }) {
 
 export const FeedsPage = observer(function FeedsPage() {
   const store = useService(FeedStore);
-  const restore = useReportedAction((feedId: number) => store.restoreFeed(feedId));
+  const { restoreFeed } = store.asyncStates;
+  useClearedErrors([restoreFeed]);
 
   return (
     <Stack>
@@ -62,10 +65,11 @@ export const FeedsPage = observer(function FeedsPage() {
           <Title order={3} size="h4">
             Removed
           </Title>
+          <ErrorAlert title="Couldn't restore the feed" error={restoreFeed.error} />
           <ul className={classes.list}>
             {store.removedFeeds.map((feed) => (
               <FeedRow key={feed.id} feed={feed}>
-                <Button size="compact-sm" variant="default" onClick={() => restore.run(feed.id)}>
+                <Button size="compact-sm" variant="default" onClick={() => void store.restoreFeed(feed.id)}>
                   Restore
                 </Button>
               </FeedRow>

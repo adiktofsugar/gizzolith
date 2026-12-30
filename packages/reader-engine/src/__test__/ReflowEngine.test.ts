@@ -30,8 +30,8 @@ function reflowSample(changes: Partial<ReflowSettings> = {}, cropLeft = 0) {
 function darkestColorNear(reflowed: ReflowedPage, center: Point): number[] {
   let darkest = [255, 255, 255];
   const total = (color: number[]) => color.reduce((sum, level) => sum + level, 0);
-  for (let y = Math.round(center.y) - 4; y <= center.y + 4; y++) {
-    for (let x = Math.round(center.x) - 8; x <= center.x + 8; x++) {
+  for (let y = Math.round(center.y) - 4; y <= center.y + 4; y += 1) {
+    for (let x = Math.round(center.x) - 8; x <= center.x + 8; x += 1) {
       const start = (y * reflowed.width + x) * 4;
       const color = [...reflowed.pixels.subarray(start, start + 3)];
       if (total(color) < total(darkest)) darkest = color;

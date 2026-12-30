@@ -4,6 +4,7 @@ import { FakeContentFiles } from "../../test-support/FakeContentFiles.ts";
 import { FakeHttp } from "../../test-support/FakeHttp.ts";
 import { FakeSnapshots } from "../../test-support/FakeSnapshots.ts";
 import { MigratedDatabases } from "../../test-support/MigratedDatabases.ts";
+import { resultOf } from "../../test-support/result-of.ts";
 import { rssDocument } from "../../test-support/sample-feeds.ts";
 import { ContentCache } from "../ContentCache.ts";
 import type { ContentQueue } from "../ContentQueue.ts";
@@ -47,7 +48,8 @@ describe("FeedStore", () => {
     await store.addFeed(ALPHA_URL);
     expect(store.feeds.map((feed) => feed.title)).toEqual(["Alpha"]);
     expect(await postTitles()).toEqual(["A1"]);
-    await expect(store.addFeed(ALPHA_URL)).rejects.toThrow("You already have Alpha");
+    await store.addFeed(ALPHA_URL);
+    expect(store.asyncStates.addFeed.error).toEqual(new Error("You already have Alpha"));
   });
 
   it("refreshes the rest when one feed fails, then clears the error once it recovers", async () => {
@@ -77,7 +79,7 @@ describe("FeedStore", () => {
   });
 
   it("moves a removed feed to the removed list until it's restored", async () => {
-    const feed = await store.addFeed(ALPHA_URL);
+    const feed = await resultOf(store.addFeed(ALPHA_URL));
     await store.removeFeed(feed.id);
     expect([store.feeds.length, store.removedFeeds.length]).toEqual([0, 1]);
     await store.restoreFeed(feed.id);
@@ -87,11 +89,11 @@ describe("FeedStore", () => {
   it("imports the feeds it exported, skipping ones already present", async () => {
     await store.addFeed(ALPHA_URL);
     await store.addFeed(BETA_URL);
-    const opml = store.exportOpml();
-    expect(await store.importOpml(opml)).toBe(0);
+    const opml = new Blob([store.exportOpml()]);
+    expect(await resultOf(store.importOpml(opml))).toBe(0);
 
     await store.removeFeed(store.feeds[0]!.id);
-    expect(await store.importOpml(opml)).toBe(1);
+    expect(await resultOf(store.importOpml(opml))).toBe(1);
     expect(store.feeds.map((feed) => feed.url)).toEqual([ALPHA_URL, BETA_URL]);
   });
 });

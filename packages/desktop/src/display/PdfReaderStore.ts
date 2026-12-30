@@ -22,8 +22,9 @@ import {
   sourceZoom,
   squaredDistanceToBox,
 } from "@feed-reader/reader-engine";
+import { mobxFlow } from "@feed-reader/core";
 import { injectable } from "@needle-di/core";
-import { action, observable, observableRef, runInAction } from "mobx";
+import { action, flow, flowResult, observable, observableRef } from "mobx";
 import { createBrowserDocumentWorker } from "./browser-document-worker.ts";
 
 /** A place in the document that stays the same however the text is laid out. */
@@ -100,7 +101,7 @@ export class PdfReaderStore {
     private readonly finder: ReferenceFinder,
   ) {
     this.pageCount = file.pageCount;
-    void this.#findReferences();
+    void flowResult(this.loadReferences());
   }
 
   /** A blank page is normal in a sound file, but probably lost content in a repaired one. */
@@ -138,7 +139,7 @@ export class PdfReaderStore {
 
   showPage(pageIndex: number): void {
     this.#shownPages.add(pageIndex);
-    void this.#drawShownPages();
+    void flowResult(this.drawShownPages());
   }
 
   @action
@@ -197,13 +198,10 @@ export class PdfReaderStore {
   }
 
   /** The document is still readable without them, so a failure only costs its references. */
-  async #findReferences(): Promise<void> {
+  @flow private *loadReferences() {
     try {
-      const references = await this.finder.find();
-      if (this.#isClosed) return;
-      runInAction(() => {
-        this.references = references;
-      });
+      const references = yield* mobxFlow(this.finder.find());
+      if (!this.#isClosed) this.references = references;
     } catch (error) {
       if (!this.#isClosed) console.error("Could not find the PDF's references", error);
     }
@@ -225,42 +223,43 @@ export class PdfReaderStore {
     this.pages.clear();
     this.failedPages.clear();
     this.#pageShapes.clear();
-    void this.#drawShownPages();
+    void flowResult(this.drawShownPages());
   }
 
   #nextPage(): number | undefined {
     return [...this.#shownPages].find((pageIndex) => !this.pages.has(pageIndex) && !this.failedPages.has(pageIndex));
   }
 
-  async #drawShownPages(): Promise<void> {
+  @flow private *drawShownPages() {
     if (this.#isDrawing) return;
     this.#isDrawing = true;
-    while (true) {
-      await letBrowserCatchUp();
-      // Everything may have changed while waiting, so nothing is carried over from before it.
-      const pageIndex = this.#nextPage();
-      const screen = this.#screen;
-      if (this.#isClosed || !screen || pageIndex === undefined) break;
-      this.#draw(pageIndex, screen);
+    try {
+      while (true) {
+        yield* mobxFlow(letBrowserCatchUp());
+        // Everything may have changed while waiting, so nothing is carried over from before it.
+        const pageIndex = this.#nextPage();
+        const screen = this.#screen;
+        if (this.#isClosed || !screen || pageIndex === undefined) return;
+        this.#draw(pageIndex, screen);
+      }
+    } finally {
+      this.#isDrawing = false;
     }
-    this.#isDrawing = false;
   }
 
   #draw(pageIndex: number, screen: Screen): void {
-    runInAction(() => {
-      try {
-        const area = this.file.pageBox(pageIndex);
-        const source = this.file.renderPage(pageIndex, area, sourceZoom(area, this.settings, screen));
-        const page = this.engine.reflow(source, this.settings, screen);
-        this.#findFootnotes(pageIndex);
-        this.#pageShapes.set(pageIndex, page.height / page.width);
-        this.pages.set(pageIndex, page);
-      } catch (error) {
-        // One damaged page shouldn't stop the rest from showing.
-        console.error(`Could not draw PDF page ${pageIndex + 1}`, error);
-        this.failedPages.add(pageIndex);
-      }
-    });
+    try {
+      const area = this.file.pageBox(pageIndex);
+      const source = this.file.renderPage(pageIndex, area, sourceZoom(area, this.settings, screen));
+      const page = this.engine.reflow(source, this.settings, screen);
+      this.#findFootnotes(pageIndex);
+      this.#pageShapes.set(pageIndex, page.height / page.width);
+      this.pages.set(pageIndex, page);
+    } catch (error) {
+      // One damaged page shouldn't stop the rest from showing.
+      console.error(`Could not draw PDF page ${pageIndex + 1}`, error);
+      this.failedPages.add(pageIndex);
+    }
   }
 }
 

@@ -1,5 +1,6 @@
 export { App } from "./App.ts";
 export { ArticleFetcher } from "./ArticleFetcher.ts";
+export { AsyncState, type Outcome } from "./AsyncState.ts";
 export { type ContentBody, ContentCache, type ContentUsage, type LimitedSpace, type SpaceUsed } from "./ContentCache.ts";
 export { type ContentFileName, ContentFiles, type ContentKey } from "./ContentFiles.ts";
 export { ContentQueue } from "./ContentQueue.ts";

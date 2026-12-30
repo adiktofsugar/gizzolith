@@ -46,7 +46,7 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
   });
 
   await test.step("prioritize the rest", async () => {
-    for (let position = 2; position <= ESSAY_COUNT; position++) {
+    for (let position = 2; position <= ESSAY_COUNT; position += 1) {
       await expect(page.getByText(`${position} of ${ESSAY_COUNT}`)).toBeVisible();
       await expect(page.getByText(WORD_COUNT)).toBeVisible();
       await press(page, "d");
@@ -178,7 +178,7 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
 
   await test.step("prioritize older posts by changing the dates", async () => {
     await page.getByRole("button", { name: "Start" }).click();
-    for (let position = 1; position < ESSAY_COUNT; position++) {
+    for (let position = 1; position < ESSAY_COUNT; position += 1) {
       await expect(page.getByText(`${position} of ${ESSAY_COUNT - 1}`)).toBeVisible();
       await press(page, "a");
     }

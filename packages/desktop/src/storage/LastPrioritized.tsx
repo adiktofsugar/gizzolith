@@ -1,6 +1,8 @@
 import { Button, Group, Stack, Text, Title } from "@mantine/core";
 import { observer } from "mobx-react-lite";
-import { useReportedAction } from "../ui/hooks.ts";
+import { ErrorAlert } from "../ui/ErrorAlert.tsx";
+import { LoadStatus } from "../ui/LoadStatus.tsx";
+import { useClearedErrors } from "../ui/use-cleared-errors.ts";
 import { useInbox } from "../ui/use-inbox.ts";
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
@@ -14,12 +16,22 @@ function describeTime(time: number | null): string {
 
 export const LastPrioritized = observer(function LastPrioritized() {
   const inbox = useInbox();
-  const clear = useReportedAction(() => inbox.clearLastPrioritized());
-  if (!inbox.isLoaded) return null;
+  const { load, clearLastPrioritized } = inbox.asyncStates;
+  useClearedErrors([clearLastPrioritized]);
+  const loadStatus = (
+    <LoadStatus
+      errorTitle="Couldn't load when you last prioritized"
+      error={load.error}
+      isLoaded={inbox.isLoaded}
+      onRetry={() => void inbox.load()}
+    />
+  );
+  if (!inbox.isLoaded) return loadStatus;
 
   const { lastPrioritizedAt } = inbox;
   return (
     <Stack component="section" aria-label="Last prioritized" gap="xs">
+      {loadStatus}
       <Group justify="space-between">
         <Title order={4}>Last prioritized</Title>
         <Text>{describeTime(lastPrioritizedAt)}</Text>
@@ -33,12 +45,13 @@ export const LastPrioritized = observer(function LastPrioritized() {
           variant="default"
           aria-label="Clear last prioritized"
           disabled={lastPrioritizedAt === null}
-          loading={clear.isRunning}
-          onClick={() => clear.run()}
+          loading={clearLastPrioritized.isLoading}
+          onClick={() => void inbox.clearLastPrioritized()}
         >
           Clear
         </Button>
       </Group>
+      <ErrorAlert title="Couldn't clear this" error={clearLastPrioritized.error} />
     </Stack>
   );
 });

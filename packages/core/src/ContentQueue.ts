@@ -1,11 +1,12 @@
 import { inject, injectable } from "@needle-di/core";
-import { flow, flowResult, observable, runInAction } from "mobx";
+import { action, flow, flowResult, observable } from "mobx";
+import { AsyncState, type Outcome } from "./AsyncState.ts";
 import { ContentCache } from "./ContentCache.ts";
 import { Library, type Post, type UnpreparedPost } from "./Library.ts";
 import { MainContent, type PostSource, type PreparationOptions } from "./MainContent.ts";
 import { mobxFlow } from "./mobx-flow.ts";
 import { describeError } from "./plain-text.ts";
-import type { ContentSource, ContentState } from "./post-content.ts";
+import type { ContentSource, ContentState, PreparationStage } from "./post-content.ts";
 
 const CONCURRENT_POSTS = 4;
 
@@ -25,6 +26,7 @@ function findSite({ url }: PostSource): string | null {
 export class ContentQueue {
   /** Goes up whenever a post is ready or has failed. */
   @observable accessor finishedCount = 0;
+  readonly asyncStates = { freeSpace: new AsyncState() };
 
   /** Only posts that changed since the app started. The rest are as the library has them. */
   private readonly states = observable.map<number, ContentState>(undefined, { deep: false });
@@ -48,9 +50,7 @@ export class ContentQueue {
     const addedIds = new Set(added.map((post) => post.id));
     const alreadyWaiting = this.waiting.filter((post) => !addedIds.has(post.id));
     this.waiting = [...added, ...alreadyWaiting];
-    runInAction(() => {
-      for (const post of added) if (!post.isReady) this.states.set(post.id, PENDING);
-    });
+    this.markPending(added.filter((post) => !post.isReady));
     this.fill();
   }
 
@@ -88,6 +88,24 @@ export class ContentQueue {
     await this.run(post, {});
   }
 
+  /** Keeps the cache within its limits. A failure says nothing about the posts being prepared, so it's kept apart. */
+  freeSpace(): Promise<Outcome<void>> {
+    return this.asyncStates.freeSpace.run(async () => {
+      const isOverLimit = await this.contents.isOverLimit();
+      if (!isOverLimit) return;
+      const donePosts = await this.library.listDonePosts();
+      await this.contents.evict(donePosts);
+    });
+  }
+
+  @action private markPending(posts: UnpreparedPost[]): void {
+    for (const post of posts) this.states.set(post.id, PENDING);
+  }
+
+  @action private saveStage(postId: number, stage: PreparationStage): void {
+    this.states.set(postId, { ...PENDING, status: stage });
+  }
+
   private fill(): void {
     while (this.active.size < CONCURRENT_POSTS) {
       const busySites = new Set([...this.active.values()].map(({ site }) => site));
@@ -115,7 +133,7 @@ export class ContentQueue {
       this.active.delete(post.id);
       this.fill();
     }
-    if (await this.contents.isOverLimit()) await this.contents.evict(await this.library.listDonePosts());
+    await this.freeSpace();
   }
 
   @flow private *process(post: PostSource, options: PreparationOptions) {
@@ -123,7 +141,7 @@ export class ContentQueue {
     const isShown = !options.keepOnFailure;
     if (isShown) this.states.set(post.id, PENDING);
     const preparing = this.mainContent.prepare(post, options, (stage) => {
-      if (isShown) runInAction(() => this.states.set(post.id, { ...PENDING, status: stage }));
+      if (isShown) this.saveStage(post.id, stage);
     });
     try {
       const content = yield* mobxFlow(preparing);

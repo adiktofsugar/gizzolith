@@ -41,7 +41,12 @@ export function locateCharacters(node: TextNode): CharacterPlaces {
     );
   });
   let next = 0;
-  return node.text.split("").map((unit) => (/\s/.test(unit) ? undefined : located[next++]));
+  return node.text.split("").map((unit) => {
+    if (/\s/.test(unit)) return undefined;
+    const character = located[next];
+    next += 1;
+    return character;
+  });
 }
 
 /** Converts from PDF's own coordinates, which start at the bottom left and ignore the page's rotation. */

@@ -1,7 +1,8 @@
-import { describeError, FeedStore } from "@feed-reader/core";
+import { describeError, FeedStore, type Outcome } from "@feed-reader/core";
 import { Button, Divider, FileButton, Group, Modal, Stack, TextInput } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { type FormEvent, useState } from "react";
+import { observer } from "mobx-react-lite";
+import { type FormEvent, useEffect, useState } from "react";
 import { useService } from "./hooks.ts";
 
 interface AddFeedDialogProps {
@@ -9,47 +10,48 @@ interface AddFeedDialogProps {
   onClose: () => void;
 }
 
-export function AddFeedDialog({ opened, onClose }: AddFeedDialogProps) {
+export const AddFeedDialog = observer(function AddFeedDialog({ opened, onClose }: AddFeedDialogProps) {
   const store = useService(FeedStore);
   const [address, setAddress] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [isWorking, setIsWorking] = useState(false);
+  const { addFeed, importOpml } = store.asyncStates;
+  const isWorking = addFeed.isLoading || importOpml.isLoading;
+  const error = addFeed.error ?? importOpml.error;
 
-  async function perform(action: () => Promise<string>): Promise<void> {
-    setError(null);
-    setIsWorking(true);
-    try {
-      const message = await action();
-      notifications.show({ message });
-      setAddress("");
-      onClose();
-    } catch (failure) {
-      setError(describeError(failure));
-    } finally {
-      setIsWorking(false);
-    }
+  function clearErrors(): void {
+    addFeed.clearError();
+    importOpml.clearError();
   }
 
-  function addAddress(event: FormEvent): void {
+  // The store is shared, so it still has the error from last time.
+  useEffect(() => {
+    if (opened) clearErrors();
+  }, [opened]);
+
+  function finish<Result>(outcome: Outcome<Result>, describe: (result: Result) => string): void {
+    if (!outcome.isOk) return;
+    notifications.show({ message: describe(outcome.result) });
+    setAddress("");
+    onClose();
+  }
+
+  async function addAddress(event: FormEvent): Promise<void> {
     event.preventDefault();
-    void perform(async () => {
-      const feed = await store.addFeed(address);
-      return `Added ${feed.title}`;
-    });
+    clearErrors();
+    finish(await store.addFeed(address), (feed) => `Added ${feed.title}`);
   }
 
-  function importFile(file: File | null): void {
+  async function importFile(file: File | null): Promise<void> {
     if (!file) return;
-    void perform(async () => {
-      const addedCount = await store.importOpml(await file.text());
-      return addedCount === 1 ? "Added 1 feed" : `Added ${addedCount} feeds`;
-    });
+    clearErrors();
+    finish(await store.importOpml(file), (addedCount) =>
+      addedCount === 1 ? "Added 1 feed" : `Added ${addedCount} feeds`,
+    );
   }
 
   return (
     <Modal opened={opened} onClose={onClose} title="Add feed">
       <Stack>
-        <form onSubmit={addAddress}>
+        <form onSubmit={(event) => void addAddress(event)}>
           <Stack gap="xs">
             <TextInput
               data-autofocus
@@ -60,7 +62,7 @@ export function AddFeedDialog({ opened, onClose }: AddFeedDialogProps) {
               autoCorrect="off"
               value={address}
               onChange={(event) => setAddress(event.currentTarget.value)}
-              error={error}
+              error={error !== null && describeError(error)}
             />
             <Group justify="flex-end">
               <Button type="submit" loading={isWorking} disabled={!address.trim()}>
@@ -70,7 +72,7 @@ export function AddFeedDialog({ opened, onClose }: AddFeedDialogProps) {
           </Stack>
         </form>
         <Divider label="or" />
-        <FileButton onChange={importFile} accept=".opml,.xml,text/xml,text/x-opml">
+        <FileButton onChange={(file) => void importFile(file)} accept=".opml,.xml,text/xml,text/x-opml">
           {(props) => (
             <Button {...props} variant="default" disabled={isWorking}>
               Import an OPML file
@@ -80,4 +82,4 @@ export function AddFeedDialog({ opened, onClose }: AddFeedDialogProps) {
       </Stack>
     </Modal>
   );
-}
+});

@@ -178,6 +178,16 @@ describe("DisplayStore", () => {
     expect(saveReadPercent).toHaveBeenLastCalledWith(1, 20);
   });
 
+  it("doesn't take a failed lookup for a missing post, and can open it again", async () => {
+    findPost.mockRejectedValueOnce(new Error("offline"));
+    await store.open(7, 1);
+    expect(store.asyncStates.open.error).toEqual(new Error("offline"));
+    expect(store.isLoaded).toBe(false);
+    await store.open(7, 1);
+    expect(store.asyncStates.open.error).toBeNull();
+    expect(store.content).toEqual(BODY);
+  });
+
   it("records nothing for a post that doesn't exist", async () => {
     findPost.mockResolvedValue(null);
     await store.open(7, 1);

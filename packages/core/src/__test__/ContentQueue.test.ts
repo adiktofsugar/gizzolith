@@ -73,6 +73,18 @@ describe("ContentQueue", () => {
     expect(queue.finishedCount).toBe(2);
   });
 
+  it("still has a post ready when freeing space fails, and keeps that error until it works", async () => {
+    isOverLimit.mockRejectedValueOnce(new Error("The disk is full"));
+    const preparing = queue.prepareNow(unprepared(1));
+    started[0]!.finish(READY);
+    await preparing;
+    expect(statusOf(1)).toBe("ready");
+    expect(queue.asyncStates.freeSpace.error).toEqual(new Error("The disk is full"));
+
+    await queue.freeSpace();
+    expect(queue.asyncStates.freeSpace.error).toBeNull();
+  });
+
   it("makes one request at a time to each site", async () => {
     await start([unprepared(1, "a.example"), unprepared(2, "a.example"), unprepared(3, "b.example")]);
     expect(startedIds()).toEqual([1, 3]);

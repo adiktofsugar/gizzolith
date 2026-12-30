@@ -5,10 +5,12 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { PostContentState } from "../content/PostContentState.tsx";
 import { DoneButton } from "./DoneButton.tsx";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { LoadStatus } from "./LoadStatus.tsx";
 import classes from "./PostTable.module.css";
 import { PriorityArrows } from "./PriorityArrows.tsx";
 import { ReadProgress } from "./ReadProgress.tsx";
-import { useReportedAction, useService } from "./hooks.ts";
+import { useService } from "./hooks.ts";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const openedFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -74,37 +76,49 @@ export const PostTable = observer(function PostTable({ filter, showFeed = true, 
   const queue = useService(ContentQueue);
   const stores = useService(PostListStoreFactory);
   const [store] = useState(() => stores.create());
-  const { run: show } = useReportedAction((next: PostFilter) => store.show(next));
-  const showMore = useReportedAction(() => store.showMore());
 
   const filterContents = JSON.stringify(filter);
   const revision = feeds.revision;
   useEffect(() => {
-    show(filter);
-    // `show` and often `filter` are new each render; only these values decide what to load.
+    void store.show(filter);
+    // `filter` is often new each render; only these values decide what to load.
   }, [filterContents, revision]);
 
   const { posts } = store;
   useEffect(() => queue.moveToFront(posts), [queue, posts]);
 
-  if (!store.isLoaded) return null;
+  const { show, showMore } = store.asyncStates;
+  const loadStatus = (
+    <LoadStatus
+      errorTitle="Couldn't load posts"
+      error={show.error}
+      isLoaded={store.isLoaded}
+      onRetry={() => void store.show(filter)}
+    />
+  );
+  if (!store.isLoaded) return loadStatus;
   if (posts.length === 0) {
     return (
-      <Text c="dimmed" ta="center" py="xl">
-        {emptyMessage}
-      </Text>
+      <>
+        {loadStatus}
+        <Text c="dimmed" ta="center" py="xl">
+          {emptyMessage}
+        </Text>
+      </>
     );
   }
   return (
     <Stack>
+      {loadStatus}
       <ul className={classes.list}>
         {posts.map((post) => (
           <PostRow key={post.id} post={post} showFeed={showFeed} showOpened={filter.opened === true} />
         ))}
       </ul>
+      <ErrorAlert title="Couldn't load more posts" error={showMore.error} />
       {store.hasMore && (
         <Center>
-          <Button variant="default" loading={showMore.isRunning} onClick={showMore.run}>
+          <Button variant="default" loading={showMore.isLoading} onClick={() => void store.showMore()}>
             Show more
           </Button>
         </Center>

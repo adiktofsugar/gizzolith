@@ -19,7 +19,8 @@ export class App {
     await this.migrator.migrate();
     await this.contents.moveOldBodies();
     await this.snapshots.takeDaily();
-    await this.feeds.load();
+    const loading = await this.feeds.load();
+    if (!loading.isOk) throw loading.error;
     await this.queue.start({ retryFailed: false });
   }
 }

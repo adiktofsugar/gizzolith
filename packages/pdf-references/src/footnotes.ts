@@ -72,11 +72,11 @@ function findLabels(line: TextLine, lineIndex: number): Label[] {
   let start = 0;
   while (start < characters.length) {
     if (!isRaised(characters[start]!)) {
-      start++;
+      start += 1;
       continue;
     }
     let end = start + 1;
-    while (end < characters.length && isRaised(characters[end]!)) end++;
+    while (end < characters.length && isRaised(characters[end]!)) end += 1;
 
     const raised = normalizeSymbols(textOf(characters.slice(start, end)));
     // Letters mean it's something else, like "3rd" or an exponent.
@@ -153,7 +153,7 @@ function readNote(lines: TextLine[], start: Label, pageIndex: number): FootnoteT
   let baseline = firstLine.baseline;
   let largestStep = size * LARGEST_LINE_STEP;
 
-  for (let index = start.lineIndex + 1; index < lines.length; index++) {
+  for (let index = start.lineIndex + 1; index < lines.length; index += 1) {
     const line = lines[index]!;
     const lineText = textOf(line.characters).trim();
     if (lineText === "") continue;

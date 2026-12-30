@@ -14,6 +14,8 @@ import { type MouseEvent, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { PRIORITY_NAMES } from "../prioritizing/priority-names.ts";
 import { DateRangePicker } from "../ui/DateRangePicker.tsx";
+import { ErrorAlert } from "../ui/ErrorAlert.tsx";
+import { LoadStatus } from "../ui/LoadStatus.tsx";
 import { useReportedAction, useService } from "../ui/hooks.ts";
 import { describePostCount } from "../ui/post-count-text.ts";
 import classes from "./PriorityCleanup.module.css";
@@ -59,16 +61,14 @@ export const PriorityCleanup = observer(function PriorityCleanup() {
     const { since = 0, before } = findTimeSpan(range, Date.now());
     return { prioritizedSince: since, prioritizedBefore: before };
   }, [range]);
-  const { run: show } = useReportedAction((next: PostFilter) => store.show(next));
-  const showMore = useReportedAction(() => store.showMore());
   const clear = useReportedAction((postIds: number[]) => editor.clearPriorities(postIds));
 
   useEffect(() => {
-    show(filter);
-    // `show` is a new function each render.
-  }, [filter, revision]);
+    void store.show(filter);
+  }, [store, filter, revision]);
 
   const { posts, isLoaded, hasMore } = store;
+  const { show, showMore } = store.asyncStates;
   const postIds = posts.map((post) => post.id);
   // A post that's no longer listed mustn't be changed without being seen.
   const selectedIds = postIds.filter((postId) => selected.has(postId));
@@ -96,6 +96,12 @@ export const PriorityCleanup = observer(function PriorityCleanup() {
         <Text size="sm">Prioritized</Text>
         <DateRangePicker name="Prioritized" range={range} onChange={changeRange} />
       </Group>
+      <LoadStatus
+        errorTitle="Couldn't load these posts"
+        error={show.error}
+        isLoaded={isLoaded}
+        onRetry={() => void store.show(filter)}
+      />
       {isLoaded && posts.length === 0 && <Text c="dimmed">You didn't prioritize any posts on these dates.</Text>}
       {posts.length > 0 && (
         <>
@@ -119,8 +125,9 @@ export const PriorityCleanup = observer(function PriorityCleanup() {
                 />
               ))}
             </ul>
+            <ErrorAlert title="Couldn't load more posts" error={showMore.error} />
             {hasMore && (
-              <Button variant="subtle" size="xs" loading={showMore.isRunning} onClick={() => showMore.run()}>
+              <Button variant="subtle" size="xs" loading={showMore.isLoading} onClick={() => void store.showMore()}>
                 Show more
               </Button>
             )}

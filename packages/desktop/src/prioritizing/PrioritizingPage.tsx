@@ -4,7 +4,8 @@ import { type HotkeyItem, useHotkeys } from "@mantine/hooks";
 import { observer } from "mobx-react-lite";
 import { Link, Navigate } from "react-router";
 import { describeWordCount } from "../content/word-count-text.ts";
-import { useReportedAction, useService } from "../ui/hooks.ts";
+import { ErrorAlert } from "../ui/ErrorAlert.tsx";
+import { useService } from "../ui/hooks.ts";
 import { PriorityChoices } from "./PriorityChoices.tsx";
 import classes from "./prioritizing.module.css";
 
@@ -20,8 +21,6 @@ const PRIORITY_KEYS: [key: string, priority: Priority][] = [
 ];
 
 function usePrioritizingKeys(store: PrioritizingStore): void {
-  const choose = useReportedAction((priority: Priority) => store.choose(priority));
-
   /** Holding a key down would otherwise race through several posts. */
   function onFirstPress(perform: () => void) {
     return (event: KeyboardEvent) => {
@@ -29,7 +28,7 @@ function usePrioritizingKeys(store: PrioritizingStore): void {
     };
   }
 
-  useHotkeys(PRIORITY_KEYS.map(([key, priority]): HotkeyItem => [key, onFirstPress(() => choose.run(priority))]));
+  useHotkeys(PRIORITY_KEYS.map(([key, priority]): HotkeyItem => [key, onFirstPress(() => void store.choose(priority))]));
 }
 
 const PostCard = observer(function PostCard({ post }: { post: Post }) {
@@ -78,6 +77,7 @@ export const PrioritizingPage = observer(function PrioritizingPage() {
         </Anchor>
       </Group>
       <PostCard post={post} />
+      <ErrorAlert title="Couldn't save the priority" error={store.asyncStates.choose.error} />
       <PriorityChoices />
       <Text size="sm" c="dimmed" ta="center">
         Arrows or <Kbd>WASD</Kbd> to choose

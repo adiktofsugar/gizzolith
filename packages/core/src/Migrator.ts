@@ -36,7 +36,7 @@ export class Migrator {
     const hasExistingData = startVersion > 0;
     if (hasExistingData) await beforeUpgrade?.(startVersion);
 
-    for (let version = startVersion; version < latestVersion; version++) {
+    for (let version = startVersion; version < latestVersion; version += 1) {
       const schemaChanges = migrations[version]!.map((sql) => ({ sql }));
       const nextVersion = version + 1;
       try {

@@ -249,7 +249,7 @@ test("keep the place in a PDF when the text size changes", async ({ page }) => {
 
   await page.getByRole("button", { name: "Text settings" }).click();
   await page.getByRole("slider", { name: "Font size" }).focus();
-  for (let press = 0; press < 8; press++) await page.keyboard.press("ArrowUp");
+  for (let press = 0; press < 8; press += 1) await page.keyboard.press("ArrowUp");
   await expect.poll(async () => (await secondPage.boundingBox())?.height ?? 0).toBeGreaterThan(heightBefore * 1.2);
   await page.waitForTimeout(500);
   const after = await textAtTop();

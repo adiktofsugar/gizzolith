@@ -5,8 +5,10 @@ import { observer } from "mobx-react-lite";
 import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { NewTabOpener } from "../platform/NewTabOpener.ts";
-import { useReportedAction, useService } from "../ui/hooks.ts";
 import { DoneButton } from "../ui/DoneButton.tsx";
+import { ErrorAlert } from "../ui/ErrorAlert.tsx";
+import { useService } from "../ui/hooks.ts";
+import { LoadStatus } from "../ui/LoadStatus.tsx";
 import { ContentMenuItems } from "./ContentMenuItems.tsx";
 import { ContentProgress } from "./ContentProgress.tsx";
 import { DisplayFooter } from "./DisplayFooter.tsx";
@@ -80,6 +82,11 @@ const Article = observer(function Article({ store }: { store: DisplayStore }) {
     },
     [store],
   );
+  const { changeContent } = store.asyncStates;
+  if (changeContent.error !== null) {
+    const retry = () => void store.retry();
+    return <ErrorAlert title="Couldn't show this post's content" error={changeContent.error} onRetry={retry} />;
+  }
   if (!content) return <ContentProgress store={store} />;
   if (content.kind === "pdf") {
     return (
@@ -93,10 +100,11 @@ const Article = observer(function Article({ store }: { store: DisplayStore }) {
 });
 
 const ResetButton = observer(function ResetButton({ store }: { store: DisplayStore }) {
-  const reset = useReportedAction(async () => {
-    await store.resetReadPercent();
-    window.scrollTo(0, 0);
-  });
+  async function reset(): Promise<void> {
+    const resetting = await store.resetReadPercent();
+    if (resetting.isOk) window.scrollTo(0, 0);
+  }
+
   return (
     <Button
       variant="default"
@@ -104,8 +112,8 @@ const ResetButton = observer(function ResetButton({ store }: { store: DisplaySto
       leftSection={<IconRotate size={14} />}
       aria-label="Reset to 0% read"
       disabled={store.readPercent === 0}
-      loading={reset.isRunning}
-      onClick={() => reset.run()}
+      loading={store.asyncStates.resetReadPercent.isLoading}
+      onClick={() => void reset()}
     >
       Reset
     </Button>
@@ -122,14 +130,13 @@ const Display = observer(function Display({ feedId, postId, listAddress }: Displ
   const stores = useService(DisplayStoreFactory);
   const [store] = useState(() => stores.create());
   const navigate = useNavigate();
-  const { run: open } = useReportedAction(() => store.open(feedId, postId));
   useEffect(() => {
-    open();
+    void store.open(feedId, postId);
     return () => store.leave();
-    // `open` is a new function each render.
   }, [store, feedId, postId]);
 
   const { post, isLoaded } = store;
+  const { open, refreshPost, resetReadPercent } = store.asyncStates;
   return (
     <div style={{ "--display-header-height": `${HEADER_HEIGHT}px` } as CSSProperties}>
       <header className={classes.header}>
@@ -143,14 +150,21 @@ const Display = observer(function Display({ feedId, postId, listAddress }: Displ
         <Stack>
           {post && <PostHeading post={post} store={store} />}
           {!post && isLoaded && <Text>This post doesn't exist.</Text>}
-          {post && !isLoaded && <Text c="dimmed">Loading...</Text>}
-          {post && isLoaded && (
+          <LoadStatus
+            errorTitle="Couldn't open this post"
+            error={open.error}
+            isLoaded={isLoaded}
+            onRetry={() => void store.open(feedId, postId)}
+          />
+          {post && (
             <>
-              <Article store={store} />
+              {open.error === null && <Article store={store} />}
               <Group justify="center" pt="xl" pb="xs">
                 <DoneButton post={post} size="md" onDone={() => navigate("/")} onNotDone={() => store.refreshPost()} />
                 <ResetButton store={store} />
               </Group>
+              <ErrorAlert title="Couldn't reset how much you've read" error={resetReadPercent.error} />
+              <ErrorAlert title="Couldn't update this post" error={refreshPost.error} />
             </>
           )}
         </Stack>

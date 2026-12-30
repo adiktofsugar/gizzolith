@@ -1,8 +1,10 @@
 import { inject, injectable } from "@needle-di/core";
-import { computed, observable, observableRef, runInAction } from "mobx";
+import { action, computed, flow, flowResult, observable, observableRef } from "mobx";
+import { AsyncState, type Outcome } from "./AsyncState.ts";
 import { Clock } from "./Clock.ts";
 import { type DateRange, findTimeSpan, LAST_WEEK } from "./date-range.ts";
 import { Library, type Post, type PostFilter } from "./Library.ts";
+import { mobxFlow } from "./mobx-flow.ts";
 
 const WAITING: PostFilter = { unprioritized: true, unfinished: true };
 const BATCH_SIZE = 10;
@@ -25,6 +27,12 @@ export class InboxStore {
   /** Whether to ask for a batch prominently, as none has been finished today. */
   @observable accessor isPromptBig = false;
   @observable accessor isLoaded = false;
+  readonly asyncStates = {
+    load: new AsyncState(),
+    setRange: new AsyncState(),
+    pickBatch: new AsyncState(),
+    clearLastPrioritized: new AsyncState(),
+  };
 
   private latestRequest = 0;
   private loadedDay: number | null = null;
@@ -39,27 +47,8 @@ export class InboxStore {
     return Math.min(this.waitingCount, BATCH_SIZE);
   }
 
-  async load(): Promise<void> {
-    const request = ++this.latestRequest;
-    const startOfToday = this.startOfToday();
-    this.loadedDay = startOfToday;
-    const filter = this.createFilter();
-    const [waitingCount, pendingCount, failedCount, lastPrioritizedAt] = await Promise.all([
-      this.library.countPosts({ ...filter, contentStatus: "ready" }),
-      this.library.countPosts({ ...filter, contentStatus: "pending" }),
-      this.library.countPosts({ ...filter, contentStatus: "failed" }),
-      this.library.findLastPrioritized(),
-    ]);
-
-    if (request !== this.latestRequest) return;
-    runInAction(() => {
-      this.waitingCount = waitingCount;
-      this.pendingCount = pendingCount;
-      this.failedCount = failedCount;
-      this.lastPrioritizedAt = lastPrioritizedAt;
-      this.isPromptBig = lastPrioritizedAt === null || lastPrioritizedAt < startOfToday;
-      this.isLoaded = true;
-    });
+  load(): Promise<Outcome<void>> {
+    return this.asyncStates.load.run(() => flowResult(this.fetchCounts()));
   }
 
   /** The prompt is big again each day, which a page that's left open wouldn't otherwise notice. */
@@ -67,19 +56,48 @@ export class InboxStore {
     if (this.startOfToday() !== this.loadedDay) await this.load();
   }
 
-  async setRange(range: DateRange): Promise<void> {
-    runInAction(() => (this.range = range));
-    await this.load();
+  @action setRange(range: DateRange): Promise<Outcome<void>> {
+    this.range = range;
+    return this.asyncStates.setRange.run(() => flowResult(this.fetchCounts()));
   }
 
   /** The newest posts that are waiting. */
-  async pickBatch(): Promise<Post[]> {
-    return this.library.listPosts({ ...this.createFilter(), contentStatus: "ready" }, BATCH_SIZE);
+  pickBatch(): Promise<Outcome<Post[]>> {
+    const filter: PostFilter = { ...this.createFilter(), contentStatus: "ready" };
+    return this.asyncStates.pickBatch.run(() => this.library.listPosts(filter, BATCH_SIZE));
   }
 
-  async clearLastPrioritized(): Promise<void> {
-    await this.library.clearLastPrioritized();
-    await this.load();
+  clearLastPrioritized(): Promise<Outcome<void>> {
+    return this.asyncStates.clearLastPrioritized.run(async () => {
+      await this.library.clearLastPrioritized();
+      await flowResult(this.fetchCounts());
+    });
+  }
+
+  @flow private *fetchCounts() {
+    this.latestRequest += 1;
+    const request = this.latestRequest;
+    const startOfToday = this.startOfToday();
+    this.loadedDay = startOfToday;
+    const filter = this.createFilter();
+    const counting = Promise.all([
+      this.library.countPosts({ ...filter, contentStatus: "ready" }),
+      this.library.countPosts({ ...filter, contentStatus: "pending" }),
+      this.library.countPosts({ ...filter, contentStatus: "failed" }),
+      this.library.findLastPrioritized(),
+    ]);
+    const [waitingCount, pendingCount, failedCount, lastPrioritizedAt] = yield* mobxFlow(counting);
+
+    if (request !== this.latestRequest) return;
+    this.waitingCount = waitingCount;
+    this.pendingCount = pendingCount;
+    this.failedCount = failedCount;
+    this.lastPrioritizedAt = lastPrioritizedAt;
+    this.isPromptBig = lastPrioritizedAt === null || lastPrioritizedAt < startOfToday;
+    this.isLoaded = true;
+    // Either operation brings the counts up to date.
+    this.asyncStates.load.clearError();
+    this.asyncStates.setRange.clearError();
   }
 
   private createFilter(): PostFilter {

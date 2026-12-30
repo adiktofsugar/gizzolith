@@ -3,7 +3,10 @@ import { Stack, Text, Title } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { observer } from "mobx-react-lite";
 import { useEffect } from "react";
-import { useReportedAction, useService } from "../ui/hooks.ts";
+import { ErrorAlert } from "../ui/ErrorAlert.tsx";
+import { useService } from "../ui/hooks.ts";
+import { LoadStatus } from "../ui/LoadStatus.tsx";
+import { useClearedErrors } from "../ui/use-cleared-errors.ts";
 import { ConfirmedButton } from "./ConfirmedButton.tsx";
 import { LastPrioritized } from "./LastPrioritized.tsx";
 import { PriorityCleanup } from "./PriorityCleanup.tsx";
@@ -13,18 +16,35 @@ import { StorageGroup } from "./StorageGroup.tsx";
 const SavedContent = observer(function SavedContent() {
   const store = useService(StorageStore);
   const { revision } = useService(FeedStore);
-  const { finishedCount } = useService(ContentQueue);
-  const { run: load } = useReportedAction(() => store.load());
+  const queue = useService(ContentQueue);
+  const { finishedCount } = queue;
+  const { freeSpace } = queue.asyncStates;
+  const { load, emptyCache, deleteFeedContent } = store.asyncStates;
+  useClearedErrors([emptyCache, deleteFeedContent]);
 
   useEffect(() => {
-    load();
-    // `load` is a new function each render.
-  }, [revision, finishedCount]);
+    void store.load();
+  }, [store, revision, finishedCount]);
 
-  if (!store.usage) return null;
+  const loadStatus = (
+    <LoadStatus
+      errorTitle="Couldn't measure saved content"
+      error={load.error}
+      isLoaded={store.usage !== null}
+      onRetry={() => void store.load()}
+    />
+  );
+  if (!store.usage) return loadStatus;
+
+  async function retryFreeingSpace(): Promise<void> {
+    await queue.freeSpace();
+    await store.load();
+  }
+
   const { feed, small, large } = store.usage;
   return (
     <>
+      {loadStatus}
       <StorageGroup
         name="Cache"
         description="Copies of the pages and PDFs that posts link to, for reading offline. They can be downloaded again."
@@ -45,13 +65,20 @@ const SavedContent = observer(function SavedContent() {
           confirmName="Delete files"
           variant="default"
           disabled={small.fileCount + large.fileCount === 0}
-          action={() => store.emptyCache()}
+          action={() => void store.emptyCache()}
+          isRunning={emptyCache.isLoading}
         >
           <Text>
             Posts download their page or PDF again when you open them. That needs a connection, and only works while the
             site still has it.
           </Text>
         </ConfirmedButton>
+        <ErrorAlert
+          title="Couldn't remove old files from the cache"
+          error={freeSpace.error}
+          onRetry={() => void retryFreeingSpace()}
+        />
+        <ErrorAlert title="Couldn't empty the cache" error={emptyCache.error} />
       </StorageGroup>
       <StorageGroup name="Feeds">
         <SpaceUsage
@@ -66,7 +93,8 @@ const SavedContent = observer(function SavedContent() {
           color="red"
           leftSection={<IconAlertTriangle size={16} />}
           disabled={feed.fileCount === 0}
-          action={() => store.deleteFeedContent()}
+          action={() => void store.deleteFeedContent()}
+          isRunning={deleteFeedContent.isLoading}
         >
           <Text>
             Refreshing only brings back what feeds still have, which is usually just their latest posts. Older posts may
@@ -74,6 +102,7 @@ const SavedContent = observer(function SavedContent() {
           </Text>
           <Text>Your feeds, the list of posts, priorities, tags and history are kept.</Text>
         </ConfirmedButton>
+        <ErrorAlert title="Couldn't delete feed content" error={deleteFeedContent.error} />
       </StorageGroup>
     </>
   );

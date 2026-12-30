@@ -52,10 +52,10 @@ describe("PrioritizingPage", () => {
     expect(setPriority).toHaveBeenCalledOnce();
   });
 
-  it("reports a failure to save", async () => {
+  it("stays on the post and shows why when saving fails", async () => {
     setPriority.mockRejectedValue(new Error("The dev server isn't responding"));
     await user.keyboard("{ArrowUp}");
-    expect(await screen.findByText("The dev server isn't responding")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toContain("The dev server isn't responding");
     expect(screen.getByRole("heading", { name: "Post 1" })).toBeTruthy();
   });
 });

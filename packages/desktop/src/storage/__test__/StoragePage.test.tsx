@@ -1,4 +1,5 @@
 import {
+  AsyncState,
   type ContentCache,
   ContentQueue,
   type ContentUsage,
@@ -25,28 +26,32 @@ const USAGE: ContentUsage = {
 
 describe("StoragePage", () => {
   const measureUsage = vi.fn();
+  const freeSpace = vi.fn();
+  let freeSpaceState: AsyncState;
   const deleteAllSiteContent = vi.fn();
   const deleteAllFeedContent = vi.fn();
   const forgetValidators = vi.fn();
   const clearLastPrioritized = vi.fn();
   const listPosts = vi.fn();
   const clearPriorities = vi.fn();
-  let inbox: object;
+  const findLastPrioritized = vi.fn();
 
   beforeEach(() => {
     vi.resetAllMocks();
+    freeSpaceState = new AsyncState();
     measureUsage.mockResolvedValue(USAGE);
     listPosts.mockResolvedValue([]);
-    inbox = { isLoaded: true, lastPrioritizedAt: Date.now(), load: vi.fn(), loadIfNewDay: vi.fn(), clearLastPrioritized };
+    findLastPrioritized.mockResolvedValue(Date.now());
   });
 
   function renderPage(): void {
     const contents = { measureUsage, deleteAllSiteContent, deleteAllFeedContent } as unknown as ContentCache;
+    const inboxLibrary = { countPosts: async () => 0, findLastPrioritized, clearLastPrioritized } as unknown as Library;
     const services = new Map<Token<unknown>, unknown>([
       [FeedStore, { revision: 0 }],
-      [ContentQueue, { finishedCount: 0 }],
+      [ContentQueue, { finishedCount: 0, freeSpace, asyncStates: { freeSpace: freeSpaceState } }],
       [StorageStore, new StorageStore(contents, { forgetValidators } as unknown as Library)],
-      [InboxStore, inbox],
+      [InboxStore, new InboxStore(inboxLibrary, { now: () => Date.now() })],
       [PostEditor, { clearPriorities }],
       [PostListStoreFactory, { create: () => new PostListStore({ listPosts } as unknown as Library) }],
     ]);
@@ -104,7 +109,7 @@ describe("StoragePage", () => {
   });
 
   it("has nothing to clear when no batch was ever finished", async () => {
-    inbox = { ...inbox, lastPrioritizedAt: null };
+    findLastPrioritized.mockResolvedValue(null);
     renderPage();
     const section = within(await screen.findByRole("region", { name: "Last prioritized" }));
     expect(section.getByText("Never")).toBeTruthy();
@@ -143,9 +148,32 @@ describe("StoragePage", () => {
     expect(screen.getByRole("button", { name: "Clear priority" })).toHaveProperty("disabled", true);
   });
 
-  it("reports a failure to load", async () => {
+  it("shows a failure to load", async () => {
     measureUsage.mockRejectedValue(new Error("The dev server isn't responding"));
     renderPage();
-    expect(await screen.findByText("The dev server isn't responding")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toContain("The dev server isn't responding");
+  });
+
+  it("shows that old files couldn't be removed, until trying again works", async () => {
+    const user = userEvent.setup();
+    await freeSpaceState.run(() => Promise.reject(new Error("The disk is full")));
+    freeSpace.mockImplementation(() => freeSpaceState.run(async () => {}));
+    renderPage();
+    const alert = within(await screen.findByRole("alert"));
+    expect(alert.getByText("The disk is full")).toBeTruthy();
+    await user.click(alert.getByRole("button", { name: "Try again" }));
+    await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(measureUsage).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a failure to empty the cache, and still what's in it", async () => {
+    const user = userEvent.setup();
+    deleteAllSiteContent.mockRejectedValue(new Error("The disk is full"));
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: "Empty cache" }));
+    await user.click(await screen.findByRole("button", { name: "Delete files" }));
+    const cache = within(await screen.findByRole("region", { name: "Cache" }));
+    expect((await cache.findByRole("alert")).textContent).toContain("The disk is full");
+    expect(cache.getByRole("region", { name: "Articles" })).toBeTruthy();
   });
 });
