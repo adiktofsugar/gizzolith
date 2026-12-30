@@ -8,6 +8,12 @@
 
 `package:linux` sets `NO_STRIP` because the `strip` that Tauri downloads is too old for Fedora's libraries.
 
+## Icons
+
+They're made from two images in `packages/desktop/src-tauri`: `icon.png`, and `icon-small.png` for desktop sizes up to
+64px. Builds and `pnpm dev` remake them when either image changes. To do only that, run `pnpm icons` in
+`packages/desktop`. Commit the results.
+
 ## Signing the Android app
 
 Android only installs signed apps, and only updates an app with one signed by the same key. **Back up the key.** Without

@@ -1,5 +1,7 @@
 # Gizzolith
 
+<img src="packages/desktop/src-tauri/icon.png" alt="A pigeon swallowing an RSS icon" width="160" />
+
 A feed reader for Windows, Android and Linux, made with [Tauri](https://v2.tauri.app). It saves posts for reading offline,
 and reflows PDFs to fit the screen.
 

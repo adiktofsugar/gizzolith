@@ -12,6 +12,7 @@
     "package:linux": "NO_STRIP=1 tauri build --bundles appimage",
     "dev:frontend": "wireit",
     "build:frontend": "wireit",
+    "icons": "wireit",
     "check": "wireit",
     "test": "wireit",
     "test:native": "wireit",
@@ -24,7 +25,11 @@
       "service": true,
       "dependencies": [
         "../reader-engine:build",
-        "../pdf-references:build"
+        "../pdf-references:build",
+        {
+          "script": "icons",
+          "cascade": false
+        }
       ]
     },
     "build:frontend": {
@@ -42,7 +47,24 @@
       ],
       "dependencies": [
         "../reader-engine:build",
-        "../pdf-references:build"
+        "../pdf-references:build",
+        {
+          "script": "icons",
+          "cascade": false
+        }
+      ]
+    },
+    "icons": {
+      "command": "node scripts/generate-icons.ts",
+      "files": [
+        "scripts/generate-icons.ts",
+        "src-tauri/icon.png",
+        "src-tauri/icon-small.png"
+      ],
+      "output": [
+        "src-tauri/icons/**",
+        "src-tauri/gen/android/app/src/main/res/mipmap-*/**",
+        "src-tauri/gen/android/app/src/main/res/values/ic_launcher_background.xml"
       ]
     },
     "check": {
@@ -57,7 +79,8 @@
         "e2e/**",
         "tsconfig*.json",
         "../../tsconfig.base.json",
-        "test-support/**"
+        "test-support/**",
+        "scripts/**"
       ],
       "output": [],
       "dependencies": [
@@ -101,8 +124,10 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
     "jsdom": "^31.3.0",
+    "png-to-ico": "^3.0.2",
     "postcss": "^8.5.35",
     "postcss-preset-mantine": "^1.18.0",
+    "sharp": "^0.35.6",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2",
