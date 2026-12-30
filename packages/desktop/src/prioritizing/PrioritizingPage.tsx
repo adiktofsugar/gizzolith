@@ -79,7 +79,7 @@ export const PrioritizingPage = observer(function PrioritizingPage() {
       <PostCard post={post} />
       <ErrorAlert title="Couldn't save the priority" error={store.asyncStates.choose.error} />
       <PriorityChoices />
-      <Text size="sm" c="dimmed" ta="center">
+      <Text size="sm" c="dimmed" ta="center" className={classes.keyHint}>
         Arrows or <Kbd>WASD</Kbd> to choose
       </Text>
     </Container>

@@ -36,11 +36,18 @@
   border-radius: var(--mantine-radius-md);
   font-weight: 600;
   text-align: center;
+
+  /* A touchscreen keeps :hover on the last tapped choice, which would look selected for the next post. */
+  @mixin hover {
+    border-color: var(--mantine-primary-color-filled);
+    background: var(--mantine-primary-color-light);
+  }
 }
 
-.choice:hover {
-  border-color: var(--mantine-primary-color-filled);
-  background: var(--mantine-primary-color-light);
+.keyHint {
+  @media (hover: none) {
+    display: none;
+  }
 }
 
 .center {
