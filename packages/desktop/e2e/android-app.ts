@@ -22,6 +22,13 @@ export async function showAndroidApp(emulator: AndroidDevice): Promise<void> {
   await emulator.shell(`am start -n ${ANDROID_APP_ID}/.MainActivity`);
 }
 
+/** Shares text as another app would, starting this one if it isn't running. */
+export async function shareWithAndroidApp(text: string): Promise<void> {
+  const emulator = await findEmulator();
+  const target = `-n ${ANDROID_APP_ID}/.MainActivity`;
+  await emulator.shell(`am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '${text}' ${target}`);
+}
+
 /** Starts it with an empty library. */
 export async function startAndroidApp(): Promise<void> {
   const emulator = await findEmulator();

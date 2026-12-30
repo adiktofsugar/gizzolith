@@ -20,7 +20,7 @@ export interface RefreshProgress {
 }
 
 /** As much of a browser's `File` as importing needs. */
-interface TextFile {
+export interface TextFile {
   text(): Promise<string>;
 }
 

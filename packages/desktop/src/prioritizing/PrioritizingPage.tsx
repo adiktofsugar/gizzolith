@@ -1,4 +1,4 @@
-import { ContentQueue, type Priority, PrioritizingStore, type Post } from "@feed-reader/core";
+import { AddFeedStore, ContentQueue, type Priority, PrioritizingStore, type Post } from "@feed-reader/core";
 import { Anchor, Container, Group, Kbd, Progress, Text, Title } from "@mantine/core";
 import { type HotkeyItem, useHotkeys } from "@mantine/hooks";
 import { observer } from "mobx-react-lite";
@@ -21,10 +21,13 @@ const PRIORITY_KEYS: [key: string, priority: Priority][] = [
 ];
 
 function usePrioritizingKeys(store: PrioritizingStore): void {
+  const addFeed = useService(AddFeedStore);
+
   /** Holding a key down would otherwise race through several posts. */
   function onFirstPress(perform: () => void) {
     return (event: KeyboardEvent) => {
-      if (!event.repeat) perform();
+      // A shared link can open the dialog over this page.
+      if (!event.repeat && !addFeed.isOpen) perform();
     };
   }
 

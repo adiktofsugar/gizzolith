@@ -2,6 +2,7 @@ mod commands;
 #[cfg(mobile)]
 mod file_viewer;
 mod open_file;
+mod shared_urls;
 
 use std::{error::Error, sync::Arc};
 
@@ -26,10 +27,13 @@ pub fn run() {
     #[cfg(mobile)]
     let builder = builder.plugin(file_viewer::init());
 
-    builder
+    let app = builder
+        // A link that started the app can arrive before `setup` has run.
+        .manage(shared_urls::SharedUrls::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_os::init())
         .setup(|app| {
             let backend = open_backend(app)?;
             app.manage(Arc::new(backend));
@@ -45,9 +49,17 @@ pub fn run() {
             commands::take_snapshot_before_migration,
             commands::fetch_site,
             commands::open_image,
+            commands::take_shared_urls,
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("the app should start");
+
+    app.run(|_app, _event| {
+        #[cfg(mobile)]
+        if let tauri::RunEvent::Opened { urls } = _event {
+            shared_urls::receive(_app, urls);
+        }
+    });
 }
 
 fn open_backend(app: &App) -> Result<Backend, Box<dyn Error>> {

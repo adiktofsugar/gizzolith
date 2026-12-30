@@ -1,4 +1,4 @@
-import { ContentQueue, PrioritizingStore, type Library, type Post } from "@feed-reader/core";
+import { AddFeedStore, ContentQueue, PrioritizingStore, type Library, type Post } from "@feed-reader/core";
 import type { Token } from "@needle-di/core";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -14,13 +14,16 @@ function createPost(id: number): Post {
 describe("PrioritizingPage", () => {
   const setPriority = vi.fn();
   const user = userEvent.setup();
+  const addFeed = { isOpen: false };
 
   beforeEach(() => {
     setPriority.mockReset();
+    addFeed.isOpen = false;
     const store = new PrioritizingStore({ setPriority } as unknown as Library);
     store.start([1, 2, 3, 4].map(createPost));
     const services = new Map<Token<unknown>, unknown>([
       [PrioritizingStore, store],
+      [AddFeedStore, addFeed],
       [ContentQueue, { stateOf: (post: Post) => ({ status: "ready", wordCount: post.id * 1234 }) }],
     ]);
     render(
@@ -50,6 +53,12 @@ describe("PrioritizingPage", () => {
     await user.keyboard("{ArrowUp>5/}");
     await screen.findByRole("heading", { name: "Post 2" });
     expect(setPriority).toHaveBeenCalledOnce();
+  });
+
+  it("ignores keys while a shared link's dialog covers it", async () => {
+    addFeed.isOpen = true;
+    await user.keyboard("w");
+    expect(setPriority).not.toHaveBeenCalled();
   });
 
   it("stays on the post and shows why when saving fails", async () => {

@@ -1,3 +1,4 @@
+export { AddFeedStore } from "./AddFeedStore.ts";
 export { App } from "./App.ts";
 export { ArticleFetcher } from "./ArticleFetcher.ts";
 export { AsyncState, type Outcome } from "./AsyncState.ts";
@@ -18,6 +19,7 @@ export { mobxFlow } from "./mobx-flow.ts";
 export { findWords } from "./word-count.ts";
 export { CacheDatabase, Database, LibraryDatabase, type SqlRow, type SqlStatement, type SqlValue } from "./Database.ts";
 export { FeedStore, type RefreshProgress } from "./FeedStore.ts";
+export { HostPlatform, type Platform } from "./HostPlatform.ts";
 export { DEFAULT_FETCH_TIMEOUT_MS, type FetchOptions, HttpFetcher } from "./HttpFetcher.ts";
 export { HttpResponse, type HttpResponseDetails } from "./HttpResponse.ts";
 export { type Feed, Library, type Post, type PostDetails, type PostFilter, type TagCount } from "./Library.ts";
@@ -27,8 +29,10 @@ export { type Priority, PRIORITIES, lowerPriority, raisePriority } from "./prior
 export { PrioritizingStore } from "./PrioritizingStore.ts";
 export { LibrarySnapshots } from "./LibrarySnapshots.ts";
 export { describeError } from "./plain-text.ts";
+export { PlatformStore } from "./PlatformStore.ts";
 export { PostEditor } from "./PostEditor.ts";
 export { PostListStore, PostListStoreFactory } from "./PostListStore.ts";
+export { SharedText } from "./SharedText.ts";
 export { StorageStore } from "./StorageStore.ts";
 export { TagStore } from "./TagStore.ts";
 export { normalizeTags } from "./tags.ts";

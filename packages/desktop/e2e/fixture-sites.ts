@@ -101,6 +101,8 @@ const pages: Record<string, () => string | Uint8Array> = {
     if (gardenRequests > 1) posts.push(["Winter mulch", "2026-12-10"]);
     return rss("Garden Notes", posts);
   },
+  "/orchard": () => `<html><head><link rel="alternate" type="application/rss+xml" href="/orchard/feed"></head></html>`,
+  "/orchard/feed": () => rss("Orchard Diary", [["Picking pears", "2026-11-05"]]),
   "/kitchen/feed": () => rss("Kitchen Log", [["Slow bread", "2026-11-10"]]),
 };
 

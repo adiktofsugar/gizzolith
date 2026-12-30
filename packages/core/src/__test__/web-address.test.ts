@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeFeedAddress } from "../web-address.ts";
+import { findWebAddress, normalizeFeedAddress } from "../web-address.ts";
 
 describe("normalizeFeedAddress", () => {
   it.each([
@@ -13,5 +13,16 @@ describe("normalizeFeedAddress", () => {
 
   it.each(["not a url", "file:///etc/passwd", ""])("rejects %j", (input) => {
     expect(() => normalizeFeedAddress(input)).toThrow("isn't a web address");
+  });
+});
+
+describe("findWebAddress", () => {
+  it.each([
+    ["A title\nhttps://a.example/post?x=1&y=2", "https://a.example/post?x=1&y=2"],
+    ["Read https://a.example/post.", "https://a.example/post"],
+    ["feed://a.example/rss", "feed://a.example/rss"],
+    ["a.example", null],
+  ])("looks in %j", (text, expected) => {
+    expect(findWebAddress(text)).toBe(expected);
   });
 });

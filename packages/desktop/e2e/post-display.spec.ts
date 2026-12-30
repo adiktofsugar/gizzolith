@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { HEADER_HEIGHT } from "../src/display/header-height.ts";
+import { addFeed } from "./add-feed.ts";
 import { test } from "./app-test.ts";
 import { FIXTURE_ORIGIN, LIBRARY_PDF, LIBRARY_PDF_PAGES } from "./fixture-sites.ts";
 
@@ -18,9 +19,7 @@ async function openPost(page: Page, title: string): Promise<void> {
   await expect(loadedList.or(page.getByText("Add a feed to get started."))).toBeVisible();
   // An earlier test may have added it.
   if (!(await link.isVisible())) {
-    await page.getByRole("button", { name: "Add feed" }).click();
-    await page.getByLabel("Feed or website address").fill(`${FIXTURE_ORIGIN}/essays/feed`);
-    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await addFeed(page, `${FIXTURE_ORIGIN}/essays/feed`);
   }
   await link.click();
   await expect(page.getByRole("heading", { name: title, level: 1 }).first()).toBeVisible();

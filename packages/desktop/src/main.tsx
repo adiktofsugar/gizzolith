@@ -12,6 +12,7 @@ import "@mantine/notifications/styles.layer.css";
 import { DisplayPage } from "./display/DisplayPage.tsx";
 import { PrioritizingPage } from "./prioritizing/PrioritizingPage.tsx";
 import { tauriProviders } from "./platform/tauri-providers.ts";
+import { AddFeedDialog } from "./ui/AddFeedDialog.tsx";
 import { AppLayout } from "./ui/AppLayout.tsx";
 import { ServiceContext } from "./ui/hooks.ts";
 import { StartupError } from "./ui/StartupError.tsx";
@@ -42,6 +43,7 @@ try {
           <Route path="/prioritize" element={<PrioritizingPage />} />
           <Route path="*" element={<AppLayout />} />
         </Routes>
+        <AddFeedDialog />
       </BrowserRouter>
     </ServiceContext>,
   );

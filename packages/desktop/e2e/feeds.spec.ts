@@ -1,13 +1,7 @@
 import { expect, type Page } from "@playwright/test";
+import { addFeed } from "./add-feed.ts";
 import { test } from "./app-test.ts";
 import { FIXTURE_ORIGIN } from "./fixture-sites.ts";
-
-async function addFeed(page: Page, address: string): Promise<void> {
-  await page.getByRole("button", { name: "Add feed" }).click();
-  await page.getByLabel("Feed or website address").fill(address);
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.getByRole("dialog")).toBeHidden();
-}
 
 function postTitles(page: Page) {
   return page.getByRole("main").getByRole("listitem").locator("a").filter({ hasText: /roses|Compost|mulch|bread/ });

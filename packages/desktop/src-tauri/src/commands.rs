@@ -8,7 +8,7 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State, async_runtime::spawn_blocking, ipc::Response};
 
-use crate::open_file::open_file;
+use crate::{open_file::open_file, shared_urls::SharedUrls};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CommandError {
@@ -134,4 +134,9 @@ pub async fn open_image(
         open_file(&app, &copy, &media_type).map_err(CommandError::OpenFile)
     })
     .await
+}
+
+#[tauri::command]
+pub fn take_shared_urls(shared: State<'_, SharedUrls>) -> Vec<String> {
+    shared.take()
 }

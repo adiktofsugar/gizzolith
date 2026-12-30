@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { addFeed } from "./add-feed.ts";
 import { test } from "./app-test.ts";
 import { FIXTURE_ORIGIN } from "./fixture-sites.ts";
 
@@ -17,10 +18,7 @@ async function press(page: Page, ...keys: string[]): Promise<void> {
 test("empty the inbox by keyboard, then browse and reprioritize", async ({ page, request }) => {
   await request.get(`${FIXTURE_ORIGIN}/reset`);
   await page.goto("/");
-  await page.getByRole("button", { name: "Add feed" }).click();
-  await page.getByLabel("Feed or website address").fill(`${FIXTURE_ORIGIN}/essays/feed`);
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.getByRole("dialog")).toBeHidden();
+  await addFeed(page, `${FIXTURE_ORIGIN}/essays/feed`);
   await expect(page.getByRole("heading", { name: `Prioritize ${ESSAY_COUNT} posts` })).toBeVisible();
   await expect(page.getByText("Couldn't get 2 posts from these dates.")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("inbox.png") });

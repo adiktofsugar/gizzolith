@@ -27,3 +27,10 @@ export function resolveWebUrl(link: string | undefined, baseUrl: string): string
     return null;
   }
 }
+
+/** Finds the first link in text, since many apps share a title along with one. */
+export function findWebAddress(text: string): string | null {
+  const link = /\b(https?|feed):\/\/[^\s<>"]+/i.exec(text)?.[0];
+  const withoutPunctuation = link?.replace(/[.,;:!?']+$/, "");
+  return withoutPunctuation ?? null;
+}

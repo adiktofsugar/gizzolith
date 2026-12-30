@@ -1,11 +1,9 @@
-import { FeedStore } from "@feed-reader/core";
+import { AddFeedStore, FeedStore } from "@feed-reader/core";
 import { Anchor, Button, Container, Group } from "@mantine/core";
-import { useDisclosure } from "@mantine/hooks";
 import { IconPlus, IconRefresh } from "@tabler/icons-react";
 import { observer } from "mobx-react-lite";
 import { Link, Route, Routes } from "react-router";
 import { StoragePage } from "../storage/StoragePage.tsx";
-import { AddFeedDialog } from "./AddFeedDialog.tsx";
 import { AllPostsPage } from "./AllPostsPage.tsx";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { FeedPage } from "./FeedPage.tsx";
@@ -45,7 +43,7 @@ const RefreshError = observer(function RefreshError() {
 });
 
 export function AppLayout() {
-  const [isAdding, addDialog] = useDisclosure(false);
+  const addFeed = useService(AddFeedStore);
   return (
     <Container size="md" py="md">
       <Group component="header" justify="space-between" mb="md">
@@ -58,7 +56,7 @@ export function AppLayout() {
         </Group>
         <Group gap="xs">
           <RefreshButton />
-          <Button leftSection={<IconPlus size={16} />} onClick={addDialog.open}>
+          <Button leftSection={<IconPlus size={16} />} onClick={() => addFeed.open()}>
             Add feed
           </Button>
         </Group>
@@ -77,7 +75,6 @@ export function AppLayout() {
           <Route path="*" element="Page not found" />
         </Routes>
       </main>
-      <AddFeedDialog opened={isAdding} onClose={addDialog.close} />
     </Container>
   );
 }

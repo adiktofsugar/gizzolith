@@ -1,57 +1,34 @@
-import { describeError, FeedStore, type Outcome } from "@feed-reader/core";
-import { Button, Divider, FileButton, Group, Modal, Stack, TextInput } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
+import { AddFeedStore, describeError, PlatformStore } from "@feed-reader/core";
+import { Alert, Button, Divider, FileButton, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
+import { IconCheck } from "@tabler/icons-react";
 import { observer } from "mobx-react-lite";
-import { type FormEvent, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { useService } from "./hooks.ts";
 
-interface AddFeedDialogProps {
-  opened: boolean;
-  onClose: () => void;
-}
+export const AddFeedDialog = observer(function AddFeedDialog() {
+  const store = useService(AddFeedStore);
+  const { platform } = useService(PlatformStore);
+  const { address, addedMessage, error, isWorking } = store;
 
-export const AddFeedDialog = observer(function AddFeedDialog({ opened, onClose }: AddFeedDialogProps) {
-  const store = useService(FeedStore);
-  const [address, setAddress] = useState("");
-  const { addFeed, importOpml } = store.asyncStates;
-  const isWorking = addFeed.isLoading || importOpml.isLoading;
-  const error = addFeed.error ?? importOpml.error;
-
-  function clearErrors(): void {
-    addFeed.clearError();
-    importOpml.clearError();
-  }
-
-  // The store is shared, so it still has the error from last time.
-  useEffect(() => {
-    if (opened) clearErrors();
-  }, [opened]);
-
-  function finish<Result>(outcome: Outcome<Result>, describe: (result: Result) => string): void {
-    if (!outcome.isOk) return;
-    notifications.show({ message: describe(outcome.result) });
-    setAddress("");
-    onClose();
-  }
-
-  async function addAddress(event: FormEvent): Promise<void> {
+  function addAddress(event: FormEvent): void {
     event.preventDefault();
-    clearErrors();
-    finish(await store.addFeed(address), (feed) => `Added ${feed.title}`);
+    void store.add();
   }
 
-  async function importFile(file: File | null): Promise<void> {
-    if (!file) return;
-    clearErrors();
-    finish(await store.importOpml(file), (addedCount) =>
-      addedCount === 1 ? "Added 1 feed" : `Added ${addedCount} feeds`,
-    );
+  function importFile(file: File | null): void {
+    if (file) void store.importOpml(file);
   }
 
   return (
-    <Modal opened={opened} onClose={onClose} title="Add feed">
+    <Modal
+      opened={store.isOpen}
+      onClose={() => store.close()}
+      title="Add feed"
+      closeButtonProps={{ "aria-label": "Close" }}
+    >
       <Stack>
-        <form onSubmit={(event) => void addAddress(event)}>
+        {addedMessage !== null && <Alert color="green" icon={<IconCheck />} title={addedMessage} />}
+        <form onSubmit={addAddress}>
           <Stack gap="xs">
             <TextInput
               data-autofocus
@@ -61,7 +38,7 @@ export const AddFeedDialog = observer(function AddFeedDialog({ opened, onClose }
               autoCapitalize="none"
               autoCorrect="off"
               value={address}
-              onChange={(event) => setAddress(event.currentTarget.value)}
+              onChange={(event) => store.setAddress(event.currentTarget.value)}
               error={error !== null && describeError(error)}
             />
             <Group justify="flex-end">
@@ -71,8 +48,13 @@ export const AddFeedDialog = observer(function AddFeedDialog({ opened, onClose }
             </Group>
           </Stack>
         </form>
+        {platform === "android" && (
+          <Text size="sm" c="dimmed">
+            You can also add a feed by sharing a link to Gizzolith from another app.
+          </Text>
+        )}
         <Divider label="or" />
-        <FileButton onChange={(file) => void importFile(file)} accept=".opml,.xml,text/xml,text/x-opml">
+        <FileButton onChange={importFile} accept=".opml,.xml,text/xml,text/x-opml">
           {(props) => (
             <Button {...props} variant="default" disabled={isWorking}>
               Import an OPML file

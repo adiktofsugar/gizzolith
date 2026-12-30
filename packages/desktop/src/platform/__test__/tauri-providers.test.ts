@@ -1,4 +1,4 @@
-import { ContentFiles, HttpFetcher, LibraryDatabase } from "@feed-reader/core";
+import { ContentFiles, HttpFetcher, LibraryDatabase, SharedText } from "@feed-reader/core";
 import { Container } from "@needle-di/core";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -71,4 +71,14 @@ it("opens saved images as files, and everything else as web addresses", async ()
     const opened = expect.objectContaining({ url: "https://a.example/image.png" });
     expect(run).toHaveBeenCalledWith("plugin:opener|open_url", opened);
   });
+});
+
+it("reads what other apps share as text, without attachments", async () => {
+  const sharedUrls = [
+    "https://a.example/feed?x=1",
+    "data:text/plain,A%20title%0Ahttps://a.example/post%3Fx=1",
+    "content://com.android.chrome/preview.png",
+  ];
+  const shared = connect(() => sharedUrls).get(SharedText);
+  expect(await shared.take()).toEqual(["https://a.example/feed?x=1", "A title\nhttps://a.example/post?x=1"]);
 });
