@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "tauri dev",
-    "dev:android": "tauri android dev",
+    "dev:android": "tauri android dev --host 127.0.0.1",
     "package:windows": "tauri build --bundles nsis --runner cargo-xwin --target x86_64-pc-windows-msvc",
     "package:android": "tauri android build --apk --target aarch64",
     "package:linux": "NO_STRIP=1 tauri build --bundles appimage",

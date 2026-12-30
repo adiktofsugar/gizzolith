@@ -32,6 +32,8 @@ The commands that start with `tauri` in `packages/desktop/package.json` take Tau
 
 - Don't start the emulator with `-no-boot-anim`. `pnpm dev:android` waits for that animation to end before it starts the
   app.
+- `pnpm dev:android` passes `--host 127.0.0.1` so that a device loads the page through adb. Otherwise Tauri uses this
+  computer's network address, which a phone can't reach when that's WSL's.
 - `pnpm test:e2e` has its own identifier, so it doesn't touch an installed copy or its library. `pnpm test:e2e:android`
   **erases the app's library** on the emulator, and refuses to use a real device.
 - The end-to-end tests open real links and images, so expect a few browser tabs and an image viewer. There are none for
