@@ -4,11 +4,12 @@ import type { Library, Post } from "../Library.ts";
 
 describe("PrioritizingStore", () => {
   const setPriority = vi.fn();
+  const saveLastPrioritized = vi.fn();
   let store: PrioritizingStore;
 
   beforeEach(() => {
     vi.resetAllMocks();
-    store = new PrioritizingStore({ setPriority } as unknown as Library);
+    store = new PrioritizingStore({ setPriority, saveLastPrioritized } as unknown as Library);
     store.start([{ id: 1 } as Post, { id: 2 } as Post]);
   });
 
@@ -22,10 +23,11 @@ describe("PrioritizingStore", () => {
     expect(store.post).toBeNull();
   });
 
-  it("skips without saving", () => {
-    store.skip();
-    expect(store.post?.id).toBe(2);
-    expect(setPriority).not.toHaveBeenCalled();
+  it("records that a batch was finished, but not when stopping partway", async () => {
+    await store.choose("high");
+    expect(saveLastPrioritized).not.toHaveBeenCalled();
+    await store.choose("low");
+    expect(saveLastPrioritized).toHaveBeenCalledOnce();
   });
 
   it("stays on the post when saving fails", async () => {
@@ -40,7 +42,6 @@ describe("PrioritizingStore", () => {
     let finishSaving = () => {};
     setPriority.mockReturnValue(new Promise<void>((resolve) => (finishSaving = resolve)));
     const saving = store.choose("high");
-    store.skip();
     await store.choose("low");
     finishSaving();
     await saving;

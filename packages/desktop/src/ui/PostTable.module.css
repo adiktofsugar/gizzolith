@@ -9,6 +9,19 @@
   border-bottom: 1px solid var(--mantine-color-default-border);
 }
 
+.row[data-selectable] {
+  cursor: pointer;
+}
+
+.row[data-selectable]:hover {
+  background: var(--mantine-color-default-hover);
+}
+
+.row[data-selected],
+.row[data-selected]:hover {
+  background: var(--mantine-color-blue-light);
+}
+
 .title {
   flex: 1;
   overflow-wrap: anywhere;

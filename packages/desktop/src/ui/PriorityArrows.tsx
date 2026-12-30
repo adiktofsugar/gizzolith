@@ -1,13 +1,15 @@
 import { ContentQueue, type Priority, lowerPriority, type Post, PostEditor, raisePriority } from "@feed-reader/core";
 import { ActionIcon } from "@mantine/core";
-import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
+import { IconArrowDown, IconArrowUp, IconX } from "@tabler/icons-react";
 import { observer } from "mobx-react-lite";
+import { RowAction } from "./RowAction.tsx";
 import { useReportedAction, useService } from "./hooks.ts";
 
 export const PriorityArrows = observer(function PriorityArrows({ post }: { post: Post }) {
   const queue = useService(ContentQueue);
   const editor = useService(PostEditor);
   const move = useReportedAction((priority: Priority) => editor.setPriority(post.id, priority));
+  const clear = useReportedAction(() => editor.clearPriorities([post.id]));
 
   // Its length is part of what there is to judge.
   const canPrioritize = queue.stateOf(post).status === "ready";
@@ -19,17 +21,28 @@ export const PriorityArrows = observer(function PriorityArrows({ post }: { post:
   return (
     <ActionIcon.Group flex="none">
       {directions.map(({ name, Icon, target }) => (
-        <ActionIcon
+        <RowAction
           key={name}
+          name={name}
+          postTitle={post.title}
           variant="default"
           size={22}
-          aria-label={`${name}: ${post.title}`}
-          disabled={!canPrioritize || target === null}
+          isDisabled={!canPrioritize || target === null}
           onClick={() => target && move.run(target)}
         >
           <Icon size={14} />
-        </ActionIcon>
+        </RowAction>
       ))}
+      <RowAction
+        name="Clear priority"
+        postTitle={post.title}
+        variant="default"
+        size={22}
+        isDisabled={post.priority === null}
+        onClick={() => clear.run()}
+      >
+        <IconX size={14} />
+      </RowAction>
     </ActionIcon.Group>
   );
 });

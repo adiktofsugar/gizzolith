@@ -5,6 +5,7 @@ import { LIBRARY_MIGRATIONS } from "../migrations.ts";
 import { Migrator } from "../Migrator.ts";
 
 const LAST_VERSION_WITH_CATEGORIES = 3;
+const LAST_VERSION_WITH_RESETS = 7;
 
 it("turns each level of a post's category into a tag, keeping its priority", async () => {
   const library = new InMemoryDatabase();
@@ -25,4 +26,16 @@ it("turns each level of a post's category into a tag, keeping its priority", asy
   expect(tags).toEqual([[1, "learn"], [2, "keep up"], [2, "tech"]]);
   const priorities = await library.query({ sql: "SELECT post_id, priority, prioritized_at FROM post_priority ORDER BY post_id" });
   expect(priorities).toEqual([[1, "high", 5], [2, "low", 6]]);
+});
+
+it("replaces inbox resets with the time a batch was last finished", async () => {
+  const library = new InMemoryDatabase();
+  const cache = new InMemoryDatabase();
+  const oldMigrations = LIBRARY_MIGRATIONS.slice(0, LAST_VERSION_WITH_RESETS);
+  await new Migrator(library, cache, new FakeSnapshots(), oldMigrations).migrate();
+  await library.query({ sql: "INSERT INTO inbox_reset (reset_at) VALUES (5)" });
+
+  await new Migrator(library, cache, new FakeSnapshots()).migrate();
+  const tables = await library.query({ sql: "SELECT name FROM sqlite_schema WHERE name LIKE 'inbox_%'" });
+  expect(tables).toEqual([["inbox_state"]]);
 });

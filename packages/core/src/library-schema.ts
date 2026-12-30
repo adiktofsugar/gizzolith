@@ -62,6 +62,13 @@ export const postPriority = sqliteTable("post_priority", {
   prioritizedAt: integer("prioritized_at").notNull(),
 });
 
+/** At most one row, which is missing until a batch has been prioritized. */
+export const inboxState = sqliteTable("inbox_state", {
+  id: integer("id").primaryKey(),
+  /** When the last batch was finished. */
+  lastPrioritizedAt: integer("last_prioritized_at").notNull(),
+});
+
 /** Posts put away for good. Opening a post doesn't add it here. */
 export const postDone = sqliteTable("post_done", {
   postId: integer("post_id")

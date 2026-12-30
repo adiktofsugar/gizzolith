@@ -1,5 +1,5 @@
 import { inject, injectable } from "@needle-di/core";
-import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, count, eq, ne, type SQL, sql } from "drizzle-orm";
 import pMap from "p-map";
 import { contentFile, contentText, postBody } from "./cache-schema.ts";
 import { Clock } from "./Clock.ts";
@@ -24,6 +24,22 @@ const DEFAULT_LIMITS: ContentLimits = {
   smallTotalBytes: 1000 * MEGABYTE,
   largeTotalBytes: 3000 * MEGABYTE,
 };
+
+export interface SpaceUsed {
+  fileCount: number;
+  bytes: number;
+}
+
+export interface LimitedSpace extends SpaceUsed {
+  limitBytes: number;
+}
+
+export interface ContentUsage {
+  /** What feeds themselves contained, which is only removed when the reader asks. */
+  feed: SpaceUsed;
+  small: LimitedSpace;
+  large: LimitedSpace;
+}
 
 /** One version of a post. The HTML is empty when it has nothing to show. */
 export type ContentBody = { kind: "html"; html: string } | { kind: "pdf"; contents: Uint8Array };
@@ -97,6 +113,16 @@ export class ContentCache {
     await this.deleteFile(key, "site.pdf");
   }
 
+  /** Posts download this again when they're opened. */
+  async deleteAllSiteContent(): Promise<void> {
+    await this.deleteFiles(ne(contentFile.name, "feed.html"));
+  }
+
+  /** Can't be undone, since a feed may no longer have it. */
+  async deleteAllFeedContent(): Promise<void> {
+    await this.deleteFiles(eq(contentFile.name, "feed.html"));
+  }
+
   async saveText(key: ContentKey, text: string): Promise<void> {
     await this.database.orm
       .insert(contentText)
@@ -108,18 +134,32 @@ export class ContentCache {
     await this.database.orm.update(contentFile).set({ usedAt: this.clock.now() }).where(isOfPost(key));
   }
 
+  async measureUsage(): Promise<ContentUsage> {
+    const { smallFileBytes, smallTotalBytes, largeTotalBytes } = this.limits;
+    const group = sql<keyof ContentUsage>`case
+      when ${contentFile.name} = 'feed.html' then 'feed'
+      when ${contentFile.size} > ${smallFileBytes} then 'large'
+      else 'small'
+    end`;
+    const totals = await this.database.orm
+      .select({ group, fileCount: count(), bytes: sql<number>`sum(${contentFile.size})` })
+      .from(contentFile)
+      .groupBy(sql`1`);
+    const usageOf = (name: keyof ContentUsage): SpaceUsed => {
+      const total = totals.find((candidate) => candidate.group === name);
+      return { fileCount: total?.fileCount ?? 0, bytes: total?.bytes ?? 0 };
+    };
+    return {
+      feed: usageOf("feed"),
+      small: { ...usageOf("small"), limitBytes: smallTotalBytes },
+      large: { ...usageOf("large"), limitBytes: largeTotalBytes },
+    };
+  }
+
   /** Large files have a limit of their own, so one of them can't push out hundreds of articles. */
   async isOverLimit(): Promise<boolean> {
-    const isLarge = sql<number>`${contentFile.size} > ${this.limits.smallFileBytes}`;
-    const totals = await this.database.orm
-      .select({ isLarge, bytes: sql<number>`sum(${contentFile.size})` })
-      .from(contentFile)
-      .where(ne(contentFile.name, "feed.html"))
-      .groupBy(isLarge);
-    return totals.some((total) => {
-      const limit = total.isLarge ? this.limits.largeTotalBytes : this.limits.smallTotalBytes;
-      return total.bytes > limit;
-    });
+    const { small, large } = await this.measureUsage();
+    return [small, large].some(({ bytes, limitBytes }) => bytes > limitBytes);
   }
 
   /**
@@ -183,6 +223,11 @@ export class ContentCache {
         target: [contentFile.feedUrl, contentFile.guid, contentFile.name],
         set: { size, usedAt },
       });
+  }
+
+  private async deleteFiles(condition: SQL): Promise<void> {
+    const files = await this.database.orm.select().from(contentFile).where(condition);
+    await pMap(files, (file) => this.deleteFile(file, file.name), { concurrency: CONCURRENT_FILES });
   }
 
   private async deleteFile(key: ContentKey, name: ContentFileName): Promise<void> {

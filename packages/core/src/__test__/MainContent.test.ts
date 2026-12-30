@@ -84,6 +84,15 @@ describe("MainContent", () => {
     expect(await savedText()).toBe("Comments");
   });
 
+  it("prepares a post from its site once what its feed contained was deleted", async () => {
+    http.pages.set(POST_URL, { body: ARTICLE });
+    const post = await addPost(ARTICLE);
+    expect(await prepare(post)).toMatchObject({ source: "feed" });
+    await contents.deleteAllFeedContent();
+    expect(await mainContent.load(post, "feed")).toBeNull();
+    expect(await prepare(post)).toMatchObject({ source: "site", wordCount: 6 });
+  });
+
   it("switches back to what was downloaded without downloading it again", async () => {
     http.pages.set(POST_URL, { body: ARTICLE });
     const post = await addPost("<p>The story</p>");

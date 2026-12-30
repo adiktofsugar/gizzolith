@@ -5,7 +5,7 @@ import { LibraryDatabase } from "./Database.ts";
 import type { ContentKey } from "./ContentFiles.ts";
 import type { ParsedFeed, ParsedPost } from "./FeedParser.ts";
 import type { Priority } from "./priority.ts";
-import { event, feed, post, postContent, postDone, postPriority, postProgress, postTag } from "./library-schema.ts";
+import { event, feed, inboxState, post, postContent, postDone, postPriority, postProgress, postTag } from "./library-schema.ts";
 import type { FeedSubscription } from "./opml.ts";
 import type { ContentSource, ContentStatus, SavedContent } from "./post-content.ts";
 
@@ -80,6 +80,8 @@ export interface PostFilter {
   priority?: Priority;
   tag?: string;
   unprioritized?: boolean;
+  /** Matches by when a post was prioritized, rather than when it was published. */
+  prioritizedSince?: number;
   since?: number;
   before?: number;
   /** Leaves out posts marked as done. */
@@ -95,6 +97,7 @@ export interface FeedValidators {
 }
 
 const MAX_FAILURES = 3;
+const INBOX_STATE_ID = 1;
 
 /** What a feed is called: the custom name if there is one, otherwise its own title. */
 const feedTitle = sql<string>`coalesce(${feed.customTitle}, ${feed.title})`;
@@ -152,7 +155,8 @@ function hasContentStatus(status: ContentStatus): SQL {
 }
 
 function matchesFilter(filter: PostFilter): SQL | undefined {
-  const { text = "", feedId, priority, tag, unprioritized, since, before, unfinished, contentStatus, opened } = filter;
+  const { text = "", feedId, priority, tag, unprioritized, prioritizedSince } = filter;
+  const { since, before, unfinished, contentStatus, opened } = filter;
   const words = text.split(/\s+/).filter(Boolean);
   // `and` leaves out conditions that are undefined.
   return and(
@@ -161,6 +165,7 @@ function matchesFilter(filter: PostFilter): SQL | undefined {
     priority && eq(postPriority.priority, priority),
     tag === undefined ? undefined : hasTag(tag),
     unprioritized ? isNull(postPriority.postId) : undefined,
+    prioritizedSince === undefined ? undefined : gte(postPriority.prioritizedAt, prioritizedSince),
     unfinished ? isNull(postDone.postId) : undefined,
     contentStatus && hasContentStatus(contentStatus),
     since === undefined ? undefined : gte(post.sortAt, since),
@@ -225,6 +230,11 @@ export class Library {
     await this.updateFeed(feedId, { lastFetchedAt: this.clock.now(), lastError: null });
   }
 
+  /** Has the next refresh fetch every feed in full, even those that haven't changed. */
+  async forgetValidators(): Promise<void> {
+    await this.database.orm.update(feed).set({ etag: null, lastModified: null });
+  }
+
   async saveFetchError(feedId: number, message: string): Promise<void> {
     await this.updateFeed(feedId, { lastError: message });
   }
@@ -232,10 +242,6 @@ export class Library {
   async listPosts(filter: PostFilter, limit: number): Promise<Post[]> {
     const newestFirst = desc(filter.opened ? lastOpenedAt : post.sortAt);
     return this.selectPosts(filter).orderBy(newestFirst, desc(post.id)).limit(limit);
-  }
-
-  async pickRandomPosts(filter: PostFilter, limit: number): Promise<Post[]> {
-    return this.selectPosts(filter).orderBy(sql`random()`).limit(limit);
   }
 
   async countPosts(filter: PostFilter): Promise<number> {
@@ -354,8 +360,41 @@ export class Library {
     await this.database.orm
       .insert(postPriority)
       .values({ postId, priority, prioritizedAt: this.clock.now() })
-      // prioritizedAt keeps its first value, so changing a priority doesn't count as another post today.
+      // prioritizedAt keeps its first value, as moving within the reading list isn't joining it again.
       .onConflictDoUpdate({ target: postPriority.postId, set: { priority } });
+  }
+
+  async clearPriorities(postIds: number[]): Promise<void> {
+    await this.database.orm.delete(postPriority).where(inArray(postPriority.postId, postIds));
+  }
+
+  /** Clears the posts that the `prioritizedSince` filter matches. */
+  async clearPrioritiesSince(time: number): Promise<void> {
+    const matching = this.database.orm
+      .select({ id: post.id })
+      .from(post)
+      .innerJoin(feed, eq(feed.id, post.feedId))
+      .innerJoin(postPriority, eq(postPriority.postId, post.id))
+      .where(matchesFilter({ prioritizedSince: time }));
+    await this.database.orm.delete(postPriority).where(inArray(postPriority.postId, matching));
+  }
+
+  /** When the last batch was finished. Null if none was, or since that was cleared. */
+  async findLastPrioritized(): Promise<number | null> {
+    const state = await this.database.orm.select().from(inboxState).get();
+    return state?.lastPrioritizedAt ?? null;
+  }
+
+  async saveLastPrioritized(): Promise<void> {
+    const lastPrioritizedAt = this.clock.now();
+    await this.database.orm
+      .insert(inboxState)
+      .values({ id: INBOX_STATE_ID, lastPrioritizedAt })
+      .onConflictDoUpdate({ target: inboxState.id, set: { lastPrioritizedAt } });
+  }
+
+  async clearLastPrioritized(): Promise<void> {
+    await this.database.orm.delete(inboxState);
   }
 
   /** Lists every tag in use, alphabetically. */
@@ -397,19 +436,6 @@ export class Library {
 
   async markNotDone(postId: number): Promise<void> {
     await this.database.orm.delete(postDone).where(eq(postDone.postId, postId));
-  }
-
-  /** Counts posts that were prioritized, or marked as done instead of being prioritized. */
-  async countSortedSince(time: number): Promise<number> {
-    const isDoneWithoutPriority = and(isNull(postPriority.postId), gte(postDone.doneAt, time));
-    const counted = await this.database.orm
-      .select({ total: count() })
-      .from(post)
-      .leftJoin(postPriority, eq(postPriority.postId, post.id))
-      .leftJoin(postDone, eq(postDone.postId, post.id))
-      .where(or(gte(postPriority.prioritizedAt, time), isDoneWithoutPriority))
-      .get();
-    return counted?.total ?? 0;
   }
 
   private selectPosts(filter: PostFilter) {

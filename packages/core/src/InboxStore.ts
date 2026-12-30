@@ -1,83 +1,92 @@
 import { inject, injectable } from "@needle-di/core";
-import { observable, observableRef, runInAction } from "mobx";
+import { computed, observable, observableRef, runInAction } from "mobx";
 import { Clock } from "./Clock.ts";
+import { DEFAULT_INBOX_RANGE, type InboxRange, rangeToFilter } from "./inbox-range.ts";
 import { Library, type Post, type PostFilter } from "./Library.ts";
 
-const UNSORTED: PostFilter = { unprioritized: true, unfinished: true };
-const TO_PRIORITIZE: PostFilter = { ...UNSORTED, contentStatus: "ready" };
-const DAILY_LIMIT = 10;
-const DAY_MS = 24 * 60 * 60 * 1000;
+const WAITING: PostFilter = { unprioritized: true, unfinished: true };
+const BATCH_SIZE = 10;
 
-export interface ExtraSession {
-  source: "week" | "month" | "random";
-  posts: Post[];
-}
-
-/** The few recent posts to prioritize today, and what else could be prioritized once they're done. */
+/**
+ * The inbox: every post within a date range that has no priority yet. Prioritizing a post moves it to the reading
+ * list, a batch at a time.
+ */
 @injectable()
 export class InboxStore {
-  @observableRef accessor posts: Post[] = [];
-  /** Only filled once the inbox is clear, and only with sessions that have posts. */
-  @observableRef accessor extraSessions: ExtraSession[] = [];
-  /** Recent posts that will need a priority once their content is ready. */
+  /** Only kept until the app is reloaded, so an unusual range can't hide new posts for long. */
+  @observableRef accessor range: InboxRange = DEFAULT_INBOX_RANGE;
+  @observable accessor waitingCount = 0;
+  /** Posts that will be waiting once their content is ready. */
   @observable accessor pendingCount = 0;
-  /** Recent posts that can't be prioritized because their content couldn't be had. */
+  /** Posts that can't be prioritized because their content couldn't be had. */
   @observable accessor failedCount = 0;
+  /** When the last batch was finished. */
+  @observable accessor lastPrioritizedAt: number | null = null;
+  /** Whether to ask for a batch prominently, as none has been finished today. */
+  @observable accessor isPromptBig = false;
   @observable accessor isLoaded = false;
 
   private latestRequest = 0;
+  private loadedDay: number | null = null;
 
   constructor(
     private readonly library = inject(Library),
     private readonly clock = inject(Clock),
   ) {}
 
+  /** How many posts the next batch has. */
+  @computed get batchSize(): number {
+    return Math.min(this.waitingCount, BATCH_SIZE);
+  }
+
   async load(): Promise<void> {
     const request = ++this.latestRequest;
-    const recent = { ...UNSORTED, since: this.daysAgo(7) };
-    const [remaining, pendingCount, failedCount] = await Promise.all([
-      this.countRemainingToday(),
-      this.library.countPosts({ ...recent, contentStatus: "pending" }),
-      this.library.countPosts({ ...recent, contentStatus: "failed" }),
+    const startOfToday = this.startOfToday();
+    this.loadedDay = startOfToday;
+    const filter = this.createFilter();
+    const [waitingCount, pendingCount, failedCount, lastPrioritizedAt] = await Promise.all([
+      this.library.countPosts({ ...filter, contentStatus: "ready" }),
+      this.library.countPosts({ ...filter, contentStatus: "pending" }),
+      this.library.countPosts({ ...filter, contentStatus: "failed" }),
+      this.library.findLastPrioritized(),
     ]);
-    const posts = remaining > 0 ? await this.library.listPosts({ ...recent, ...TO_PRIORITIZE }, remaining) : [];
-    const extraSessions = posts.length === 0 ? await this.findExtraSessions() : [];
 
     if (request !== this.latestRequest) return;
     runInAction(() => {
-      this.posts = posts;
-      this.extraSessions = extraSessions;
-      // Once enough posts are prioritized for today, the rest can wait.
-      this.pendingCount = remaining > 0 ? pendingCount : 0;
+      this.waitingCount = waitingCount;
+      this.pendingCount = pendingCount;
       this.failedCount = failedCount;
+      this.lastPrioritizedAt = lastPrioritizedAt;
+      this.isPromptBig = lastPrioritizedAt === null || lastPrioritizedAt < startOfToday;
       this.isLoaded = true;
     });
   }
 
-  private async countRemainingToday(): Promise<number> {
-    const startOfToday = new Date(this.clock.now()).setHours(0, 0, 0, 0);
-    const sortedToday = await this.library.countSortedSince(startOfToday);
-    // Without this, each post dealt with would let another in and the inbox would never clear.
-    return DAILY_LIMIT - sortedToday;
+  /** The prompt is big again each day, which a page that's left open wouldn't otherwise notice. */
+  async loadIfNewDay(): Promise<void> {
+    if (this.startOfToday() !== this.loadedDay) await this.load();
   }
 
-  private async findExtraSessions(): Promise<ExtraSession[]> {
-    const weekAgo = this.daysAgo(7);
-    const monthAgo = this.daysAgo(30);
-    const [week, month, random] = await Promise.all([
-      this.library.listPosts({ ...TO_PRIORITIZE, since: weekAgo }, DAILY_LIMIT),
-      this.library.listPosts({ ...TO_PRIORITIZE, since: monthAgo, before: weekAgo }, DAILY_LIMIT),
-      this.library.pickRandomPosts({ ...TO_PRIORITIZE }, DAILY_LIMIT),
-    ]);
-    const sessions: ExtraSession[] = [
-      { source: "week", posts: week },
-      { source: "month", posts: month },
-      { source: "random", posts: random },
-    ];
-    return sessions.filter((session) => session.posts.length > 0);
+  async setRange(range: InboxRange): Promise<void> {
+    runInAction(() => (this.range = range));
+    await this.load();
   }
 
-  private daysAgo(days: number): number {
-    return this.clock.now() - days * DAY_MS;
+  /** The newest posts that are waiting. */
+  async pickBatch(): Promise<Post[]> {
+    return this.library.listPosts({ ...this.createFilter(), contentStatus: "ready" }, BATCH_SIZE);
+  }
+
+  async clearLastPrioritized(): Promise<void> {
+    await this.library.clearLastPrioritized();
+    await this.load();
+  }
+
+  private createFilter(): PostFilter {
+    return { ...WAITING, ...rangeToFilter(this.range, this.clock.now()) };
+  }
+
+  private startOfToday(): number {
+    return new Date(this.clock.now()).setHours(0, 0, 0, 0);
   }
 }

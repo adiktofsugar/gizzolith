@@ -1,10 +1,11 @@
 import { ContentQueue, FeedStore, type Post, type PostFilter, PostListStoreFactory } from "@feed-reader/core";
-import { Anchor, Button, Center, Group, Stack, Text } from "@mantine/core";
+import { Anchor, Button, Center, Checkbox, Group, Stack, Text } from "@mantine/core";
 import { observer } from "mobx-react-lite";
-import { useEffect, useState } from "react";
+import { type MouseEvent, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { PostContentState } from "../content/PostContentState.tsx";
 import { DoneButton } from "./DoneButton.tsx";
+import type { PostSelection } from "./PostSelection.ts";
 import classes from "./PostTable.module.css";
 import { PriorityArrows } from "./PriorityArrows.tsx";
 import { ReadProgress } from "./ReadProgress.tsx";
@@ -17,21 +18,52 @@ interface PostRowProps {
   post: Post;
   showFeed: boolean;
   showOpened: boolean;
+  selection?: PostSelection;
 }
 
-function PostRow({ post, showFeed, showOpened }: PostRowProps) {
+const PostRow = observer(function PostRow({ post, showFeed, showOpened, selection }: PostRowProps) {
   const { pathname, search } = useLocation();
+  const isSelected = selection?.isSelected(post.id) ?? false;
+
+  useEffect(() => {
+    selection?.show(post.id);
+    return () => selection?.hide(post.id);
+  }, [selection, post.id]);
+
+  function toggleFromRow(event: MouseEvent<HTMLLIElement>): void {
+    const target = event.target as Element;
+    // React also passes on clicks in popovers, which aren't inside the row on the page.
+    const isInRow = event.currentTarget.contains(target);
+    const isOnControl = target.closest("a, button, input") !== null;
+    if (isInRow && !isOnControl) selection?.toggle(post.id);
+  }
+
   return (
-    <li className={classes.row}>
+    <li
+      className={classes.row}
+      data-selectable={selection !== undefined || undefined}
+      data-selected={isSelected || undefined}
+      onClick={selection && toggleFromRow}
+    >
       <Group gap="xs" wrap="nowrap" align="flex-start">
-        <Anchor
-          component={Link}
-          to={`/display/${post.feedId}/${post.id}`}
-          state={{ listAddress: `${pathname}${search}` }}
-          className={classes.title}
-        >
-          {post.title}
-        </Anchor>
+        {selection && (
+          <Checkbox
+            size="xs"
+            mt={4}
+            aria-label={`Select: ${post.title}`}
+            checked={isSelected}
+            onChange={() => selection.toggle(post.id)}
+          />
+        )}
+        <div className={classes.title}>
+          <Anchor
+            component={Link}
+            to={`/display/${post.feedId}/${post.id}`}
+            state={{ listAddress: `${pathname}${search}` }}
+          >
+            {post.title}
+          </Anchor>
+        </div>
         {post.readPercent !== null && <ReadProgress percent={post.readPercent} />}
         <DoneButton post={post} size="compact-xs" />
         <PriorityArrows post={post} />
@@ -61,15 +93,18 @@ function PostRow({ post, showFeed, showOpened }: PostRowProps) {
       </Group>
     </li>
   );
-}
+});
 
 interface PostTableProps {
   filter: PostFilter;
   showFeed?: boolean;
   emptyMessage: string;
+  /** Makes rows selectable. */
+  selection?: PostSelection;
 }
 
-export const PostTable = observer(function PostTable({ filter, showFeed = true, emptyMessage }: PostTableProps) {
+export const PostTable = observer(function PostTable(props: PostTableProps) {
+  const { filter, showFeed = true, emptyMessage, selection } = props;
   const feeds = useService(FeedStore);
   const queue = useService(ContentQueue);
   const stores = useService(PostListStoreFactory);
@@ -99,7 +134,13 @@ export const PostTable = observer(function PostTable({ filter, showFeed = true, 
     <Stack>
       <ul className={classes.list}>
         {posts.map((post) => (
-          <PostRow key={post.id} post={post} showFeed={showFeed} showOpened={filter.opened === true} />
+          <PostRow
+            key={post.id}
+            post={post}
+            showFeed={showFeed}
+            showOpened={filter.opened === true}
+            selection={selection}
+          />
         ))}
       </ul>
       {store.hasMore && (

@@ -65,10 +65,12 @@ export class MainContent {
     }
   }
 
-  /** Returns null when it's no longer saved, and has to be prepared again. */
+  /** Returns null when it isn't saved, either because it was removed or because the feed had nothing. */
   async load(post: PostSource, source: ContentSource): Promise<ContentBody | null> {
     await this.contents.markUsed(post);
-    return source === "feed" ? this.readFeedVersion(post) : this.contents.findSiteContent(post);
+    if (source === "site") return this.contents.findSiteContent(post);
+    const isSaved = (await this.contents.findFeedContent(post)) !== null;
+    return isSaved ? this.readFeedVersion(post) : null;
   }
 
   /** Lists the versions worth offering. The site's counts until it's known to have nothing. */

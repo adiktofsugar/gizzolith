@@ -4,6 +4,7 @@ import { MigratedDatabases } from "../../test-support/MigratedDatabases.ts";
 import { sampleFeed, samplePost } from "../../test-support/sample-feeds.ts";
 import { InboxStore } from "../InboxStore.ts";
 import { Library } from "../Library.ts";
+import { PrioritizingStore } from "../PrioritizingStore.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -35,78 +36,93 @@ describe("InboxStore", () => {
     await library.saveReadyContent(postId, { source: "feed", wordCount: 5, isChosen: false });
   }
 
-  async function prioritizeInbox(): Promise<void> {
-    for (const post of inbox.posts) await library.setPriority(post.id, "high");
+  async function pickTitles(): Promise<string[]> {
+    const batch = await inbox.pickBatch();
+    return batch.map((post) => post.title);
+  }
+
+  async function prioritizeBatch(): Promise<void> {
+    const prioritizing = new PrioritizingStore(library);
+    prioritizing.start(await inbox.pickBatch());
+    while (prioritizing.post) await prioritizing.choose("high");
     await inbox.load();
   }
 
-  it("asks for the ten newest posts, without refilling as they're prioritized", async () => {
-    expect(inbox.posts).toHaveLength(10);
-    expect(inbox.posts[0]?.title).toBe("Recent 0");
+  it("has every recent post, handing out the ten newest at a time until none are left", async () => {
+    expect([inbox.waitingCount, inbox.batchSize]).toEqual([12, 10]);
+    const titles = await pickTitles();
+    expect(titles).toHaveLength(10);
+    expect(titles[0]).toBe("Recent 0");
 
-    const [first] = inbox.posts;
-    await library.setPriority(first!.id, "high");
-    await inbox.load();
-    expect(inbox.posts).toHaveLength(9);
-
-    await library.setPriority(first!.id, "low");
-    await inbox.load();
-    expect(inbox.posts).toHaveLength(9);
+    await prioritizeBatch();
+    expect([inbox.waitingCount, inbox.batchSize]).toEqual([2, 2]);
+    expect(await pickTitles()).toEqual(["Recent 10", "Recent 11"]);
+    await prioritizeBatch();
+    expect(inbox.waitingCount).toBe(0);
   });
 
-  it("keeps a post that was only opened, and drops one that's done without refilling", async () => {
-    const [first] = inbox.posts;
+  it("keeps a post that was only opened, drops one that's done, and takes back one whose priority was cleared", async () => {
+    const [first, second] = await inbox.pickBatch();
     await library.recordOpened(first!.id);
-    await inbox.load();
-    expect(inbox.posts[0]?.id).toBe(first!.id);
+    await library.markDone(second!.id);
+    expect((await pickTitles()).slice(0, 2)).toEqual(["Recent 0", "Recent 2"]);
 
-    await library.markDone(first!.id);
-    await inbox.load();
-    expect(inbox.posts).toHaveLength(9);
-    expect(inbox.posts[0]?.title).toBe("Recent 1");
+    await library.setPriority(first!.id, "low");
+    expect((await pickTitles())[0]).toBe("Recent 2");
+    await library.clearPriorities([first!.id]);
+    expect((await pickTitles())[0]).toBe("Recent 0");
   });
 
   it("leaves out posts without content, and picks them up once they're ready", async () => {
-    const [pending, failed] = inbox.posts;
+    const [pending, failed] = await inbox.pickBatch();
     await library.forgetContent(pending!.id);
     await library.saveContentFailure(failed!.id, { problem: "Gone", choice: null, isWorthRetrying: false }, false);
     await inbox.load();
-    expect(inbox.posts[0]?.title).toBe("Recent 2");
-    expect([inbox.pendingCount, inbox.failedCount]).toEqual([1, 1]);
+    expect((await pickTitles())[0]).toBe("Recent 2");
+    expect([inbox.waitingCount, inbox.pendingCount, inbox.failedCount]).toEqual([10, 1, 1]);
 
     await makeReady(pending!.id);
     await inbox.load();
-    expect(inbox.posts[0]?.title).toBe("Recent 0");
-    expect(inbox.pendingCount).toBe(0);
+    expect([inbox.waitingCount, inbox.pendingCount]).toEqual([11, 0]);
   });
 
-  it("doesn't wait for more posts once enough are prioritized for today", async () => {
-    const [last] = await library.listPosts({ text: "Recent 11" }, 1);
-    await library.forgetContent(last!.id);
-    await prioritizeInbox();
-    expect(inbox.pendingCount).toBe(0);
-    expect(inbox.extraSessions.find(({ source }) => source === "week")?.posts).toHaveLength(1);
+  it("covers another range when asked, including the whole of its last day", async () => {
+    await inbox.setRange({ kind: "last", days: 30 });
+    expect(inbox.waitingCount).toBe(13);
+    await inbox.setRange({ kind: "all" });
+    expect(inbox.waitingCount).toBe(14);
+
+    const [older] = await library.listPosts({ text: "Older" }, 1);
+    const published = new Date(older!.date);
+    const pad = (part: number) => String(part).padStart(2, "0");
+    const day = `${published.getFullYear()}-${pad(published.getMonth() + 1)}-${pad(published.getDate())}`;
+    await inbox.setRange({ kind: "dates", from: day, to: day });
+    expect(await pickTitles()).toEqual(["Older"]);
   });
 
-  it("offers more once clear, by age and at random", async () => {
-    expect(inbox.extraSessions).toEqual([]);
-    await prioritizeInbox();
-    expect(inbox.posts).toEqual([]);
-    const offered = inbox.extraSessions.map(({ source, posts }) => [source, posts.length]);
-    expect(offered).toEqual([["week", 2], ["month", 1], ["random", 4]]);
-  });
-
-  it("asks for what's left of the week the next day", async () => {
-    await prioritizeInbox();
-    clock.time += DAY_MS;
+  it("asks prominently until a batch is finished, then again the next day", async () => {
+    expect(inbox.isPromptBig).toBe(true);
+    const [first] = await inbox.pickBatch();
+    await library.setPriority(first!.id, "high");
     await inbox.load();
-    expect(inbox.posts.map((post) => post.title)).toEqual(["Recent 10", "Recent 11"]);
+    expect(inbox.isPromptBig).toBe(true);
+
+    await prioritizeBatch();
+    expect([inbox.isPromptBig, inbox.lastPrioritizedAt]).toEqual([false, clock.time]);
+
+    const midnight = new Date(clock.time).setHours(24, 0, 0, 0);
+    clock.time = midnight - 1;
+    await inbox.loadIfNewDay();
+    expect(inbox.isPromptBig).toBe(false);
+    clock.time = midnight;
+    await inbox.loadIfNewDay();
+    expect(inbox.isPromptBig).toBe(true);
   });
 
-  it("counts older posts prioritized today toward the limit", async () => {
-    const older = await library.listPosts({ before: clock.time - 7 * DAY_MS }, 10);
-    for (const post of older) await library.setPriority(post.id, "high");
-    await inbox.load();
-    expect(inbox.posts).toHaveLength(8);
+  it("asks prominently again once the marker is cleared, keeping priorities", async () => {
+    await prioritizeBatch();
+    await inbox.clearLastPrioritized();
+    expect([inbox.isPromptBig, inbox.lastPrioritizedAt]).toEqual([true, null]);
+    expect(await library.countPosts({ priority: "high" })).toBe(10);
   });
 });

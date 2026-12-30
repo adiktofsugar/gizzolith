@@ -83,6 +83,44 @@ describe("ContentCache", () => {
     expect(await savedSites()).toEqual(["small", "huge"]);
   });
 
+  it("measures what feeds contained apart from small and large files", async () => {
+    const unused = { fileCount: 0, bytes: 0 };
+    expect(await cache.measureUsage()).toEqual({
+      feed: unused,
+      small: { ...unused, limitBytes: 20 },
+      large: { ...unused, limitBytes: 100 },
+    });
+
+    await cache.saveFeedContent(FEED_URL, [samplePost("a", { html: "x".repeat(50) }), samplePost("b", { html: "x" })]);
+    await savePdf("a", 4);
+    await savePdf("b", 10);
+    await savePdf("c", 11);
+    expect(await cache.measureUsage()).toEqual({
+      feed: { fileCount: 2, bytes: 51 },
+      small: { fileCount: 2, bytes: 14, limitBytes: 20 },
+      large: { fileCount: 1, bytes: 11, limitBytes: 100 },
+    });
+  });
+
+  it("deletes everything from sites at once, but not what feeds contained", async () => {
+    await cache.saveFeedContent(FEED_URL, [samplePost("a", { html: "From the feed" })]);
+    await cache.saveSiteContent(keyOf("a"), { kind: "html", html: "<p>Page</p>" });
+    await savePdf("b", 50);
+    await cache.deleteAllSiteContent();
+    expect(await savedSites()).toEqual([]);
+    expect(await cache.findSiteContent(keyOf("a"))).toBeNull();
+    expect(await cache.findSiteContent(keyOf("b"))).toBeNull();
+    expect(await cache.findFeedContent(keyOf("a"))).toBe("From the feed");
+  });
+
+  it("deletes what feeds contained apart from the rest", async () => {
+    await cache.saveFeedContent(FEED_URL, [samplePost("a", { html: "From the feed" })]);
+    await savePdf("a", 5);
+    await cache.deleteAllFeedContent();
+    expect(await cache.findFeedContent(keyOf("a"))).toBeNull();
+    expect(await savedSites()).toEqual(["a"]);
+  });
+
   it("moves bodies out of the database, continuing after an interruption", async () => {
     const insert = "INSERT INTO post_body (feed_url, guid, html, stored_at) VALUES (?, ?, ?, 5)";
     const guids = Array.from({ length: 30 }, (_, index) => `post ${index}`);

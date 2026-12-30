@@ -118,6 +118,23 @@ describe("DisplayStore", () => {
     expect(store.content).toEqual(BODY);
   });
 
+  it("shows a post as empty, without preparing it each time, when its feed had nothing", async () => {
+    setState({ ...READY, source: "feed", wordCount: 0 });
+    load.mockResolvedValue(null);
+    await store.open(7, 1);
+    expect(prepareNow).not.toHaveBeenCalled();
+    expect(store.content).toEqual({ kind: "html", html: "" });
+  });
+
+  it("shows a post as empty once its feed content was deleted and its site has nothing either", async () => {
+    setState({ ...READY, source: "feed" });
+    load.mockResolvedValue(null);
+    prepareNow.mockImplementation(async () => setState({ ...READY, source: "feed", wordCount: 0 }));
+    await store.open(7, 1);
+    expect(prepareNow).toHaveBeenCalledOnce();
+    expect(store.content).toEqual({ kind: "html", html: "" });
+  });
+
   it("switches to the other version, and decides again", async () => {
     await store.open(7, 1);
     useSource.mockImplementation(async () => setState({ ...READY, source: "feed" }));

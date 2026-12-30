@@ -35,6 +35,7 @@ it.each([
   ["post", library, librarySchema.post],
   ["event", library, librarySchema.event],
   ["post_priority", library, librarySchema.postPriority],
+  ["inbox_state", library, librarySchema.inboxState],
   ["post_done", library, librarySchema.postDone],
   ["post_tag", library, librarySchema.postTag],
   ["post_progress", library, librarySchema.postProgress],

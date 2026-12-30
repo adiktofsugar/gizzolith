@@ -140,13 +140,28 @@ describe("Library", () => {
     expect(await titles({ since, before })).toEqual(["100% real"]);
   });
 
-  it("picks random posts from those that match", async () => {
-    const picked = await library.pickRandomPosts({ feedId: alpha.id }, 10);
-    expect(picked.map((post) => post.title).sort()).toEqual(["Fresh news", "Old news"]);
-    expect(await library.pickRandomPosts({}, 2)).toHaveLength(2);
+  it("clears priorities by when they were chosen, leaving those of removed feeds", async () => {
+    const [oldId, freshId, realId] = [await findPostId("Old news"), await findPostId("Fresh news"), await findPostId("100% real")];
+    await library.setPriority(oldId, "high");
+    clock.time += 1000;
+    await library.setPriority(freshId, "high");
+    await library.setPriority(realId, "high");
+    await library.removeFeed(beta.id);
+
+    expect(await titles({ prioritizedSince: clock.time })).toEqual(["Fresh news"]);
+    await library.clearPrioritiesSince(clock.time);
+    await library.restoreFeed(beta.id);
+    expect(await titles({ priority: "high" })).toEqual(["100% real", "Old news"]);
   });
 
-  it("changes a priority without counting it again", async () => {
+  it("forgets what lets feeds answer that nothing changed", async () => {
+    await library.saveFetchedFeed(alpha.id, sampleFeed("Alpha", []), { etag: "a", lastModified: "b" });
+    await library.forgetValidators();
+    const [feed] = await library.listFeeds();
+    expect(feed).toMatchObject({ id: alpha.id, etag: null, lastModified: null });
+  });
+
+  it("changes a priority without changing when it was first chosen", async () => {
     const postId = await findPostId("Fresh news");
     await library.setPriority(postId, "high");
     const firstPrioritizedAt = clock.time;
@@ -154,8 +169,8 @@ describe("Library", () => {
     await library.setPriority(postId, "low");
     const reprioritized = await library.findPost(alpha.id, postId);
     expect(reprioritized?.priority).toBe("low");
-    expect(await library.countSortedSince(firstPrioritizedAt)).toBe(1);
-    expect(await library.countSortedSince(clock.time)).toBe(0);
+    expect(await titles({ prioritizedSince: firstPrioritizedAt })).toEqual(["Fresh news"]);
+    expect(await titles({ prioritizedSince: clock.time })).toEqual([]);
   });
 
   it("leaves out done posts until they're marked as not done, whether or not they were opened", async () => {
@@ -170,15 +185,14 @@ describe("Library", () => {
     expect(await titles({ unfinished: true })).toHaveLength(3);
   });
 
-  it("counts a post once when it's both prioritized and done, by when it was prioritized", async () => {
-    const prioritizedId = await findPostId("Fresh news");
-    await library.setPriority(prioritizedId, "high");
-    await library.markDone(await findPostId("Old news"));
-    const firstDay = clock.time;
+  it("remembers only the last time a batch was finished, until that's cleared", async () => {
+    expect(await library.findLastPrioritized()).toBeNull();
+    await library.saveLastPrioritized();
     clock.time += 1000;
-    await library.markDone(prioritizedId);
-    expect(await library.countSortedSince(firstDay)).toBe(2);
-    expect(await library.countSortedSince(clock.time)).toBe(0);
+    await library.saveLastPrioritized();
+    expect(await library.findLastPrioritized()).toBe(clock.time);
+    await library.clearLastPrioritized();
+    expect(await library.findLastPrioritized()).toBeNull();
   });
 
   it("lists each opened post once, by its last opening, even from removed feeds", async () => {

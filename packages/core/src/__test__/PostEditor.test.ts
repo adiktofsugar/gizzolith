@@ -7,6 +7,7 @@ it("tidies tags, and has lists reload after every change", async () => {
   const library = {
     setTags: vi.fn(),
     setPriority: vi.fn(),
+    clearPriorities: vi.fn(),
     markDone: vi.fn(),
     markNotDone: vi.fn(),
     saveReadPercent: vi.fn(),
@@ -19,9 +20,11 @@ it("tidies tags, and has lists reload after every change", async () => {
   expect(library.setTags).toHaveBeenCalledWith(1, ["rust"]);
   await editor.setPriority(1, "high");
   expect(library.setPriority).toHaveBeenCalledWith(1, "high");
+  await editor.clearPriorities([1, 2]);
+  expect(library.clearPriorities).toHaveBeenCalledWith([1, 2]);
   await editor.markDone(1);
   await editor.markNotDone(1);
   await editor.saveReadPercent(1, 40);
   await editor.resetReadPercent(1);
-  expect(reportPostsChanged).toHaveBeenCalledTimes(6);
+  expect(reportPostsChanged).toHaveBeenCalledTimes(7);
 });

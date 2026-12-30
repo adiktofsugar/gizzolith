@@ -79,4 +79,31 @@ test("add feeds, refresh, filter, open, and manage a feed", async ({ page, conte
     await expect(postTitles(page)).toHaveCount(4);
     await page.screenshot({ path: test.info().outputPath("posts.png") });
   });
+
+  await test.step("see how much space saved content takes", async () => {
+    await page.getByRole("link", { name: "Storage" }).click();
+    await expect(page.getByRole("region", { name: "Feed content" })).toContainText(/[1-9]\d* files?/);
+    await page.screenshot({ path: test.info().outputPath("storage.png") });
+  });
+
+  await test.step("empty the cache, then read a post that has to be downloaded again", async () => {
+    await page.getByRole("button", { name: "Empty cache" }).click();
+    await page.getByRole("button", { name: "Delete files" }).click();
+    await expect(page.getByRole("region", { name: "Articles" })).toContainText("0 files");
+    await expect(page.getByRole("region", { name: "Feed content" })).toContainText(/[1-9]\d* files?/);
+    await page.getByRole("link", { name: "Posts" }).click();
+    await page.getByRole("link", { name: "Compost basics" }).click();
+    await expect(page.getByRole("heading", { name: "Compost basics" })).toBeVisible();
+    await page.getByRole("link", { name: "Back to posts" }).click();
+  });
+
+  await test.step("delete feed content, then refresh to get back what feeds still have", async () => {
+    await page.getByRole("link", { name: "Storage" }).click();
+    await page.getByRole("button", { name: "Delete feed content" }).click();
+    await page.getByRole("button", { name: "Delete permanently" }).click();
+    const feedContent = page.getByRole("region", { name: "Feed content" });
+    await expect(feedContent).toContainText("(0 files)");
+    await page.getByRole("button", { name: "Refresh all" }).click();
+    await expect(feedContent).toContainText(/\([1-9]\d* files?\)/);
+  });
 });

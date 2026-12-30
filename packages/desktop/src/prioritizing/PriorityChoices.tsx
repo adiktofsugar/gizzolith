@@ -14,7 +14,7 @@ export function PriorityChoices() {
         <UnstyledButton
           key={priority}
           className={`${classes.choice} ${classes[priority]}`}
-          // The page's own keys reach every choice, and a focused button would take Space, which skips.
+          // The page's own keys reach every choice, and with a focused button, Space would repeat its choice.
           tabIndex={-1}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => choose.run(priority)}

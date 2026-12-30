@@ -22,6 +22,11 @@ export class PostEditor {
     this.feeds.reportPostsChanged();
   }
 
+  async clearPriorities(postIds: number[]): Promise<void> {
+    await this.library.clearPriorities(postIds);
+    this.feeds.reportPostsChanged();
+  }
+
   async markDone(postId: number): Promise<void> {
     await this.library.markDone(postId);
     this.feeds.reportPostsChanged();

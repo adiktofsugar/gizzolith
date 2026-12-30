@@ -29,10 +29,7 @@ function usePrioritizingKeys(store: PrioritizingStore): void {
     };
   }
 
-  useHotkeys([
-    ...PRIORITY_KEYS.map(([key, priority]): HotkeyItem => [key, onFirstPress(() => choose.run(priority))]),
-    ["Space", onFirstPress(() => store.skip())],
-  ]);
+  useHotkeys(PRIORITY_KEYS.map(([key, priority]): HotkeyItem => [key, onFirstPress(() => choose.run(priority))]));
 }
 
 const PostCard = observer(function PostCard({ post }: { post: Post }) {
@@ -83,7 +80,7 @@ export const PrioritizingPage = observer(function PrioritizingPage() {
       <PostCard post={post} />
       <PriorityChoices />
       <Text size="sm" c="dimmed" ta="center">
-        Arrows or <Kbd>WASD</Kbd> to choose, <Kbd>Space</Kbd> to skip
+        Arrows or <Kbd>WASD</Kbd> to choose
       </Text>
     </Container>
   );

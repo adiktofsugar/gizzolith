@@ -91,6 +91,19 @@ export const LIBRARY_MIGRATIONS: Migrations = [
     `ALTER TABLE post_priority RENAME COLUMN excitement TO priority`,
     `ALTER TABLE post_priority RENAME COLUMN labeled_at TO prioritized_at`,
   ],
+  [
+    `CREATE TABLE inbox_reset (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      reset_at INTEGER NOT NULL
+    )`,
+  ],
+  [
+    `DROP TABLE inbox_reset`,
+    `CREATE TABLE inbox_state (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      last_prioritized_at INTEGER NOT NULL
+    )`,
+  ],
 ];
 
 export const CACHE_MIGRATIONS: Migrations = [

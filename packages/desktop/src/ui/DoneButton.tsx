@@ -1,5 +1,5 @@
 import { type Post, PostEditor } from "@feed-reader/core";
-import { Button, type ButtonProps } from "@mantine/core";
+import { Button, type ButtonProps, Tooltip } from "@mantine/core";
 import { IconArrowBackUp, IconCheck } from "@tabler/icons-react";
 import { useReportedAction, useService } from "./hooks.ts";
 
@@ -10,7 +10,7 @@ interface DoneButtonProps {
   onNotDone?: () => unknown;
 }
 
-/** Puts a post away, so it leaves the inbox and the prioritized list, or brings it back. */
+/** Puts a post away, so it leaves the inbox and the reading list, or brings it back. */
 export function DoneButton({ post, size, onDone, onNotDone }: DoneButtonProps) {
   const editor = useService(PostEditor);
   const isDone = post.doneAt !== null;
@@ -26,16 +26,18 @@ export function DoneButton({ post, size, onDone, onNotDone }: DoneButtonProps) {
   const Icon = isDone ? IconArrowBackUp : IconCheck;
   const name = isDone ? "Not done" : "Done";
   return (
-    <Button
-      variant="default"
-      size={size}
-      leftSection={<Icon size={14} />}
-      loading={toggle.isRunning}
-      aria-label={`${name}: ${post.title}`}
-      onClick={() => toggle.run()}
-      flex="none"
-    >
-      {name}
-    </Button>
+    <Tooltip label={isDone ? "Put it back in your lists" : "Put it away for good"}>
+      <Button
+        variant="default"
+        size={size}
+        leftSection={<Icon size={14} />}
+        loading={toggle.isRunning}
+        aria-label={`${name}: ${post.title}`}
+        onClick={() => toggle.run()}
+        flex="none"
+      >
+        {name}
+      </Button>
+    </Tooltip>
   );
 }

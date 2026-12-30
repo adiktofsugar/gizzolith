@@ -24,6 +24,7 @@ const POST: Post = {
 describe("PostTable", () => {
   const listPosts = vi.fn();
   const setPriority = vi.fn();
+  const clearPriorities = vi.fn();
   const markDone = vi.fn();
   const markNotDone = vi.fn();
   const moveToFront = vi.fn();
@@ -33,13 +34,14 @@ describe("PostTable", () => {
   beforeEach(() => {
     listPosts.mockReset();
     setPriority.mockReset();
+    clearPriorities.mockReset();
   });
 
   function renderTable(showFeed = true): void {
     const services = new Map<Token<unknown>, unknown>([
       [FeedStore, { revision: 0 }],
       [ContentQueue, { stateOf: (post: Post) => post.content ?? { status: "downloading" }, moveToFront, retry }],
-      [PostEditor, { setPriority, markDone, markNotDone }],
+      [PostEditor, { setPriority, clearPriorities, markDone, markNotDone }],
       [PostListStoreFactory, { create: () => new PostListStore(library) }],
     ]);
     render(
@@ -87,8 +89,8 @@ describe("PostTable", () => {
     await user.click(screen.getByRole("button", { name: "Try again: Gone" }));
     expect(retry).toHaveBeenCalledExactlyOnceWith(posts[2]);
 
-    expect(screen.getByRole("button", { name: "Raise priority: New" })).toHaveProperty("disabled", true);
-    expect(screen.getByRole("button", { name: "Lower priority: New" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Raise priority: New" }).ariaDisabled).toBe("true");
+    expect(screen.getByRole("button", { name: "Lower priority: New" }).ariaDisabled).toBe("true");
   });
 
   it("moves a post's priority up or down, as far as it goes", async () => {
@@ -98,12 +100,32 @@ describe("PostTable", () => {
       { ...POST, id: 2, title: "Bottom", priority: "low" },
     ]);
     renderTable();
-    expect(await screen.findByRole("button", { name: "Raise priority: Top" })).toHaveProperty("disabled", true);
-    expect(screen.getByRole("button", { name: "Lower priority: Bottom" })).toHaveProperty("disabled", true);
+    expect((await screen.findByRole("button", { name: "Raise priority: Top" })).ariaDisabled).toBe("true");
+    expect(screen.getByRole("button", { name: "Lower priority: Bottom" }).ariaDisabled).toBe("true");
 
     await user.click(screen.getByRole("button", { name: "Lower priority: Top" }));
     await user.click(screen.getByRole("button", { name: "Raise priority: Bottom" }));
     expect(setPriority.mock.calls).toEqual([[1, "mediocre"], [2, "mediocre"]]);
+  });
+
+  it("says what a button does on hover, even while it can't be used", async () => {
+    const user = userEvent.setup();
+    listPosts.mockResolvedValue([POST]);
+    renderTable();
+    const clear = await screen.findByRole("button", { name: "Clear priority: Hello" });
+    await user.hover(clear);
+    expect((await screen.findByRole("tooltip")).textContent).toBe("Clear priority");
+    await user.click(clear);
+    expect(clearPriorities).not.toHaveBeenCalled();
+  });
+
+  it("clears a post's priority, if it has one", async () => {
+    const user = userEvent.setup();
+    listPosts.mockResolvedValue([POST, { ...POST, id: 2, title: "Top", priority: "high" }]);
+    renderTable();
+    expect((await screen.findByRole("button", { name: "Clear priority: Hello" })).ariaDisabled).toBe("true");
+    await user.click(screen.getByRole("button", { name: "Clear priority: Top" }));
+    expect(clearPriorities).toHaveBeenCalledExactlyOnceWith([2]);
   });
 
   it("marks a post as done, or brings it back", async () => {

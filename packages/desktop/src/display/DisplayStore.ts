@@ -12,6 +12,8 @@ import {
 import { inject, injectable } from "@needle-di/core";
 import { action, computed, flow, flowResult, observable, observableRef, runInAction } from "mobx";
 
+const EMPTY_CONTENT: ContentBody = { kind: "html", html: "" };
+
 export class DisplayStore {
   @observableRef accessor post: PostDetails | null = null;
   /** Null until it's ready to read. */
@@ -132,16 +134,23 @@ export class DisplayStore {
 
   private async showContent(post: PostDetails): Promise<void> {
     let content = await this.loadContent(post);
-    const wasRemoved = content === null && this.state?.status === "ready";
+    const wasRemoved = content === null && this.state?.status === "ready" && !this.isKnownEmpty;
     if (wasRemoved) {
       await this.queue.prepareNow(post, {});
       content = await this.loadContent(post);
     }
+    if (this.isKnownEmpty) content ??= EMPTY_CONTENT;
     if (!content || this.hasLeft) return;
     runInAction(() => (this.content = content));
     if (this.isRecorded) return;
     this.isRecorded = true;
     await this.library.recordOpened(post.id);
+  }
+
+  /** Whether the feed is all there is and it had no words, so preparing again would find nothing new. */
+  private get isKnownEmpty(): boolean {
+    const state = this.state;
+    return state?.status === "ready" && state.source === "feed" && state.wordCount === 0;
   }
 
   private async loadContent(post: PostDetails): Promise<ContentBody | null> {

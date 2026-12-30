@@ -4,21 +4,23 @@ import { useDisclosure } from "@mantine/hooks";
 import { IconPlus, IconRefresh } from "@tabler/icons-react";
 import { observer } from "mobx-react-lite";
 import { Link, Route, Routes } from "react-router";
+import { StoragePage } from "../storage/StoragePage.tsx";
 import { AddFeedDialog } from "./AddFeedDialog.tsx";
 import { AllPostsPage } from "./AllPostsPage.tsx";
 import { FeedPage } from "./FeedPage.tsx";
 import { FeedsPage } from "./FeedsPage.tsx";
 import { HistoryPage } from "./HistoryPage.tsx";
-import { InboxPage } from "./InboxPage.tsx";
+import { HomePage } from "./HomePage.tsx";
 import { TagPage, TagsPage } from "./TagsPage.tsx";
 import { useReportedAction, useService } from "./hooks.ts";
 
 const PAGES = [
-  { address: "/", name: "Inbox" },
+  { address: "/", name: "Home" },
   { address: "/tags", name: "Tags" },
   { address: "/posts", name: "Posts" },
   { address: "/history", name: "History" },
   { address: "/feeds", name: "Feeds" },
+  { address: "/storage", name: "Storage" },
 ];
 
 const RefreshButton = observer(function RefreshButton() {
@@ -58,13 +60,14 @@ export function AppLayout() {
       </Group>
       <main>
         <Routes>
-          <Route path="/" element={<InboxPage />} />
+          <Route path="/" element={<HomePage />} />
           <Route path="/tags" element={<TagsPage />} />
           <Route path="/tags/:tag" element={<TagPage />} />
           <Route path="/posts" element={<AllPostsPage />} />
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/feeds" element={<FeedsPage />} />
           <Route path="/feeds/:feedId" element={<FeedPage />} />
+          <Route path="/storage" element={<StoragePage />} />
           <Route path="*" element="Page not found" />
         </Routes>
       </main>

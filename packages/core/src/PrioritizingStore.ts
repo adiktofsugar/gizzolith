@@ -27,14 +27,11 @@ export class PrioritizingStore {
     this.isSaving = true;
     try {
       await this.library.setPriority(this.post.id, priority);
+      const isLast = this.position === this.posts.length - 1;
+      if (isLast) await this.library.saveLastPrioritized();
       runInAction(() => (this.position += 1));
     } finally {
       this.isSaving = false;
     }
-  }
-
-  @action skip(): void {
-    if (this.isSaving || !this.post) return;
-    this.position += 1;
   }
 }

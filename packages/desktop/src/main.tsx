@@ -6,6 +6,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router";
 import "@mantine/core/styles.css";
+import "@mantine/dates/styles.css";
 import "@mantine/notifications/styles.css";
 import { DisplayPage } from "./display/DisplayPage.tsx";
 import { PrioritizingPage } from "./prioritizing/PrioritizingPage.tsx";

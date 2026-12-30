@@ -1,7 +1,8 @@
 import { ContentQueue, type Post } from "@feed-reader/core";
-import { ActionIcon, Group, Loader, Popover, Text } from "@mantine/core";
+import { ActionIcon, Group, Loader, Popover, Text, Tooltip } from "@mantine/core";
 import { IconInfoCircle, IconRefresh } from "@tabler/icons-react";
 import { observer } from "mobx-react-lite";
+import { RowAction } from "../ui/RowAction.tsx";
 import { useReportedAction, useService } from "../ui/hooks.ts";
 import { CONTENT_STATUS_NAMES } from "./content-status-names.ts";
 import { describeWordCount } from "./word-count-text.ts";
@@ -15,24 +16,27 @@ function Failure({ post, problem }: { post: Post; problem: string | null }) {
         {CONTENT_STATUS_NAMES.failed}
       </Text>
       <Popover withArrow width="max-content">
-        <Popover.Target>
-          <ActionIcon variant="subtle" color="gray" size="sm" aria-label={`Why it failed: ${post.title}`}>
-            <IconInfoCircle size={16} />
-          </ActionIcon>
-        </Popover.Target>
+        <Tooltip label="Why it failed">
+          <Popover.Target>
+            <ActionIcon variant="subtle" color="gray" size="sm" aria-label={`Why it failed: ${post.title}`}>
+              <IconInfoCircle size={16} />
+            </ActionIcon>
+          </Popover.Target>
+        </Tooltip>
         <Popover.Dropdown maw="min(24rem, 90vw)">
           <Text size="sm">{problem}</Text>
         </Popover.Dropdown>
       </Popover>
-      <ActionIcon
+      <RowAction
+        name="Try again"
+        postTitle={post.title}
         variant="subtle"
         color="gray"
         size="sm"
-        aria-label={`Try again: ${post.title}`}
         onClick={() => retry.run()}
       >
         <IconRefresh size={16} />
-      </ActionIcon>
+      </RowAction>
     </Group>
   );
 }
