@@ -13,6 +13,7 @@ Decide which of these matter:
 - xkcd's hover text can't be read on a tablet.
 - The first load is slow. The dev server sends the whole icon library for three icons, and nothing is compressed.
 - On the tablet, the page can scroll past its end, which throws off tap positions. Not reproduced in an emulated tablet.
+- links to feeds we've subscribed to can be rewritten to go to our version?
 
 In PDFs:
 
