@@ -104,6 +104,7 @@ export const LIBRARY_MIGRATIONS: Migrations = [
       last_prioritized_at INTEGER NOT NULL
     )`,
   ],
+  [`ALTER TABLE post_content ADD COLUMN has_images INTEGER NOT NULL DEFAULT 0`],
 ];
 
 export const CACHE_MIGRATIONS: Migrations = [
@@ -134,4 +135,5 @@ export const CACHE_MIGRATIONS: Migrations = [
       PRIMARY KEY (feed_url, guid)
     )`,
   ],
+  [`DROP TABLE post_body`, `ALTER TABLE content_file ADD COLUMN media_type TEXT`],
 ];

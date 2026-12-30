@@ -14,6 +14,14 @@ export class BrowserContentReader implements ContentReader {
     return this.cleaner.extractArticle(html, pageUrl);
   }
 
+  listImages(html: string): string[] {
+    return this.cleaner.listImages(html);
+  }
+
+  showSavedImages(html: string, addresses: Map<string, string>): string {
+    return this.cleaner.showSavedImages(html, addresses);
+  }
+
   hasContent(html: string): boolean {
     return this.cleaner.hasContent(html);
   }

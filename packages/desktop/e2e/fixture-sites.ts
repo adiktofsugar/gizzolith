@@ -51,9 +51,11 @@ const CITING_PDF = footnotePdf([
 
 const LONG_PARAGRAPH = "Leaves gather in the corner of the yard, and nobody has moved them since the storm. ".repeat(20);
 const ESSAY = `<p>It begins<sup><a href="#fn:1">1</a></sup> with <a href="/posts/elsewhere">a link</a>.</p>
-  <img src="/leaf.svg" alt="A leaf"><script>document.title = "Hijacked"</script>
+  <img src="/leaf.svg" alt="A leaf"><a href="/full/dot.gif"><img src="/small/dot.gif" alt="A dot"></a><script>document.title = "Hijacked"</script>
   ${`<p>${LONG_PARAGRAPH}</p>`.repeat(12)}<p id="fn:1">The footnote.</p>`;
 const LEAF = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="green"/></svg>`;
+/** One pixel. */
+const DOT = Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", "base64");
 
 function essaysFeed(): string {
   const item = (title: string, link: string, html: string) =>
@@ -74,6 +76,7 @@ function essaysFeed(): string {
 let gardenRequests = 0;
 let unreliableRequests = 0;
 let isOffline = false;
+let requestedPaths: string[] = [];
 
 const pages: Record<string, () => string | Uint8Array> = {
   "/essays/feed": essaysFeed,
@@ -83,6 +86,7 @@ const pages: Record<string, () => string | Uint8Array> = {
   "/essays/teaser?bare": () => pages["/essays/teaser"]!(),
   "/posts/full": () => `<html><head><title>Full essay</title></head><body><article>${ESSAY}</article></body></html>`,
   "/leaf.svg": () => LEAF,
+  "/small/dot.gif": () => DOT,
   "/paper.pdf": () => LIBRARY_PDF.pdf,
   "/annotated.pdf": () => ANNOTATED_PDF,
   "/citing.pdf": () => CITING_PDF,
@@ -109,11 +113,17 @@ const server = createServer((request, response) => {
     response.end();
     return;
   }
+  if (path === "/requested-paths") {
+    response.end(JSON.stringify(requestedPaths));
+    return;
+  }
   if (path === "/go-offline") {
+    requestedPaths = [];
     isOffline = true;
     response.end();
     return;
   }
+  requestedPaths.push(path);
   if (isOffline) {
     request.socket.destroy();
     return;

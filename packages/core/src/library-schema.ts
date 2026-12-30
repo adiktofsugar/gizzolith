@@ -111,4 +111,6 @@ export const postContent = sqliteTable("post_content", {
   failures: integer("failures").notNull().default(0),
   /** The feed's version has been edited since. */
   isOutdated: integer("is_outdated", { mode: "boolean" }).notNull().default(false),
+  /** Whether saving its images was tried, even if some couldn't be. */
+  hasImages: integer("has_images", { mode: "boolean" }).notNull().default(false),
 });

@@ -96,3 +96,67 @@ it("keeps the words of neighboring blocks apart in plain text", () => {
   const text = new ArticleCleaner().toText("<h2>Leaves</h2><p>Gather in\n the <b>cor</b>ner<br>of</p><ul><li>one</li><li>two</li></ul>");
   expect(text).toBe("Leaves\nGather in\nthe corner\nof\none\ntwo");
 });
+
+const LEAF = "https://a.example/leaf.png?a=1&b=2";
+
+function show(html: string, addresses = new Map<string, string>()): HTMLElement {
+  const container = document.createElement("div");
+  container.innerHTML = new ArticleCleaner().showSavedImages(html, addresses);
+  return container;
+}
+
+it("lists each image and video still on the web once", () => {
+  const image = `<img src="https://a.example/leaf.png?a=1&amp;b=2">`;
+  const html = `${image}${image}<video poster="https://a.example/still.jpg"></video><img src="data:image/gif;base64,R0"><img>`;
+  expect(new ArticleCleaner().listImages(html)).toEqual([LEAF, "https://a.example/still.jpg"]);
+});
+
+it("shows saved images from their files, and leaves the others on the web", () => {
+  const html = `<img src="https://a.example/leaf.png?a=1&amp;b=2"><img src="https://a.example/other.png">`;
+  const images = show(html, new Map([[LEAF, "blob:leaf"]])).querySelectorAll("img");
+  expect([...images].map((image) => image.getAttribute("src"))).toEqual(["blob:leaf", "https://a.example/other.png"]);
+});
+
+it("loads no media until it's played", () => {
+  const media = show(`<video src="https://a.example/v.mp4" autoplay></video><audio src="https://a.example/a.mp3"></audio>`);
+  for (const element of media.children) {
+    expect(element.getAttribute("preload")).toBe("none");
+    expect(element.hasAttribute("autoplay")).toBe(false);
+  }
+});
+
+it("drops addresses that would load unseen, but not links or references within the article", () => {
+  const shown = show(
+    `<table background="https://a.example/1.png"><tr><td>Cell</td></tr></table>
+    <svg><image href="https://a.example/2.png"></image><a href="https://a.example/page"><text>Link</text></a>
+    <rect fill="url( #blue)" mask="url('https://a.example/3.svg#m')"></rect></svg>`,
+  );
+  expect(shown.innerHTML).not.toMatch(/[123]\.(png|svg)/);
+  expect(shown.querySelector("svg a")!.getAttribute("href")).toBe("https://a.example/page");
+  expect(shown.querySelector("rect")!.getAttribute("fill")).toBe("url( #blue)");
+});
+
+const CDN = "https://cdn.example/fetch";
+const ORIGINAL = "https%3A%2F%2Ffiles.example%2Fleaf.png";
+
+it.each([
+  ["the same address", `${CDN}/w_100/${ORIGINAL}`, "blob:leaf", "blob:leaf"],
+  ["another size of it", `${CDN}/full/${ORIGINAL}`, "blob:leaf", "blob:leaf"],
+  ["something else", "https://a.example/story", "blob:leaf", "https://a.example/story"],
+  ["a site's front page", "https://cdn.example/", "blob:leaf", "https://cdn.example/"],
+  ["itself as an SVG, which browsers won't open", `${CDN}/full/${ORIGINAL}`, "data:image/svg+xml,", `${CDN}/full/${ORIGINAL}`],
+])("handles a saved image that links to %s", (_description, target, address, expected) => {
+  const shown = `${CDN}/w_100/${ORIGINAL}`;
+  const link = show(`<a href="${target}"><img src="${shown}"></a>`, new Map([[shown, address]])).querySelector("a")!;
+  expect(link.getAttribute("href")).toBe(expected);
+});
+
+it("leaves the link of an image that isn't saved", () => {
+  const link = show(`<a href="${CDN}/full/${ORIGINAL}"><img src="${CDN}/w_100/${ORIGINAL}"></a>`).querySelector("a")!;
+  expect(link.getAttribute("href")).toBe(`${CDN}/full/${ORIGINAL}`);
+});
+
+it("sanitizes again after showing saved images", () => {
+  const shown = show(`<img src="https://a.example/leaf.png" onerror="steal()"><a href="javascript:steal()">Link</a>`);
+  expect(shown.innerHTML).not.toContain("steal");
+});

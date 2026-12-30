@@ -7,6 +7,7 @@ import { MigratedDatabases } from "../../test-support/MigratedDatabases.ts";
 import { sampleFeed, samplePost } from "../../test-support/sample-feeds.ts";
 import { ArticleFetcher } from "../ArticleFetcher.ts";
 import { ContentCache } from "../ContentCache.ts";
+import { ImageFetcher } from "../ImageFetcher.ts";
 import { Library, type PostDetails } from "../Library.ts";
 import { MainContent, type PreparationOptions } from "../MainContent.ts";
 
@@ -28,7 +29,7 @@ describe("MainContent", () => {
     http = new FakeHttp();
     library = new Library(databases.library, clock);
     contents = new ContentCache(databases.cache, new FakeContentFiles(), clock);
-    mainContent = new MainContent(library, contents, new ArticleFetcher(http), new FakeContentReader());
+    mainContent = new MainContent(library, contents, new ArticleFetcher(http), new FakeContentReader(), new ImageFetcher(http));
   });
 
   async function addPost(html: string | null, url: string | null = POST_URL): Promise<PostDetails> {
@@ -55,7 +56,7 @@ describe("MainContent", () => {
     ["the site when the feed has nothing", null, ARTICLE, "site"],
     ["the site when it's a PDF", `<p>${"Comments about it. ".repeat(50)}</p>`, PDF, "site"],
     ["the feed when the site adds nothing", ARTICLE, ARTICLE, "feed"],
-    ["the feed when it's only a picture", `<img src="comic.png">`, ARTICLE, "feed"],
+    ["the feed when it's only a picture", `<img src="https://a.example/comic.png">`, ARTICLE, "feed"],
     ["the feed when the site has no article", "<p>The story</p>", "<p></p>", "feed"],
     ["the feed when the site stops at a paywall", ARTICLE, "<p>Subscribe to continue</p>", "feed"],
     ["the feed when neither has anything", null, "", "feed"],
@@ -139,7 +140,7 @@ describe("MainContent", () => {
     const edited = await addPost("<p>The new story</p>");
     http.pages.set(POST_URL, { status: 500 });
     expect(await prepare(edited, { keepOnFailure: true })).toMatchObject({ status: "ready", source: "site" });
-    expect(await mainContent.load(edited, "site")).toEqual({ kind: "html", html: ARTICLE });
+    expect(await mainContent.load(edited, "site")).toMatchObject({ kind: "html", html: ARTICLE });
   });
 
   it("prepares posts of a removed feed only if they're in the reading history", async () => {
@@ -163,5 +164,85 @@ describe("MainContent", () => {
       await prepare(post);
     }
     expect(await library.listUnprepared(true)).toEqual([]);
+  });
+
+  const IMAGES = ["https://img.example/1.png", "https://img.example/2.png"] as const;
+
+  function articleWith(...urls: string[]): string {
+    return ARTICLE + urls.map((url) => `<img src="${url}">`).join("");
+  }
+
+  function serveImage(url: string): void {
+    http.pages.set(url, { body: "pixels", headers: { "content-type": "image/png" } });
+  }
+
+  async function savedImages(post: PostDetails, source: "feed" | "site"): Promise<string[]> {
+    const content = await mainContent.load(post, source);
+    return content?.kind === "html" ? [...content.images.keys()] : [];
+  }
+
+  function requestsFor(url: string): number {
+    return http.requests.filter((request) => request.url === url).length;
+  }
+
+  it("saves the images of only the version it picked, then of the other once that's chosen", async () => {
+    IMAGES.forEach(serveImage);
+    http.pages.set(POST_URL, { body: articleWith(IMAGES[0]) });
+    const post = await addPost(`<p>The story</p><img src="${IMAGES[1]}">`);
+    await prepare(post);
+    expect(await savedImages(post, "site")).toEqual([IMAGES[0]]);
+    expect(requestsFor(IMAGES[1])).toBe(0);
+
+    await prepare(post, { choice: "feed", reuseDownload: true });
+    expect(await savedImages(post, "feed")).toEqual([IMAGES[1]]);
+    expect(await savedImages(post, "site")).toEqual([IMAGES[0]]);
+    expect(requestsFor(IMAGES[0])).toBe(1);
+  });
+
+  it("is ready without an image that can't be had, and doesn't keep trying", async () => {
+    serveImage(IMAGES[0]);
+    const post = await addPost(articleWith(...IMAGES), null);
+    expect(await prepare(post)).toMatchObject({ status: "ready" });
+    const content = await mainContent.load(post, "feed");
+    expect(content).toMatchObject({ hasMissingImages: true });
+    expect(await savedImages(post, "feed")).toEqual([IMAGES[0]]);
+    expect(await library.listUnprepared(false)).toEqual([]);
+  });
+
+  it("comes back for images after being offline, without downloading the page again", async () => {
+    for (const url of IMAGES) http.unreachable.add(url);
+    http.pages.set(POST_URL, { body: articleWith(...IMAGES) });
+    const post = await addPost("<p>The story</p>");
+    expect(await prepare(post)).toMatchObject({ status: "ready", source: "site" });
+    expect(await library.listUnprepared(false)).toMatchObject([{ id: post.id, isReady: true, imageSource: "site" }]);
+
+    http.unreachable.clear();
+    IMAGES.forEach(serveImage);
+    await mainContent.saveImages(post, "site");
+    expect(await savedImages(post, "site")).toEqual([...IMAGES]);
+    expect(requestsFor(POST_URL)).toBe(1);
+    expect(await library.listUnprepared(false)).toEqual([]);
+  });
+
+  it("removes images that an edited post no longer has", async () => {
+    IMAGES.forEach(serveImage);
+    await prepare(await addPost(articleWith(...IMAGES), null));
+    const edited = await addPost(articleWith(IMAGES[1]), null);
+    await prepare(edited);
+    const rows = await databases.cache.query({ sql: "SELECT count(*) FROM content_file WHERE name LIKE 'image-%'" });
+    expect(rows).toEqual([[1]]);
+    expect(await savedImages(edited, "feed")).toEqual([IMAGES[1]]);
+  });
+
+  it("lists posts that only lack images after the rest", async () => {
+    const feed = await library.subscribe({ url: FEED_URL, title: "Alpha", siteUrl: null });
+    const posts = [samplePost("New", { publishedAt: 2 }), samplePost("Old", { publishedAt: 1 })];
+    await library.saveFetchedFeed(feed.id, sampleFeed("Alpha", posts), { etag: null, lastModified: null });
+    const [newest] = await library.listUnprepared(false);
+    await library.saveReadyContent(newest!.id, { source: "feed", wordCount: 1, isChosen: false, hasImages: false });
+    expect(await library.listUnprepared(false)).toMatchObject([
+      { guid: "Old", date: 1, isReady: false, imageSource: null },
+      { guid: "New", date: 2, isReady: true, imageSource: "feed" },
+    ]);
   });
 });

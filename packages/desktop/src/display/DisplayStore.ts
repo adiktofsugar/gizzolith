@@ -2,9 +2,11 @@ import {
   AsyncState,
   type ContentBody,
   ContentQueue,
+  ContentReader,
   type ContentSource,
   type ContentState,
   Library,
+  type LoadedContent,
   MainContent,
   mobxFlow,
   type Outcome,
@@ -13,12 +15,13 @@ import {
 } from "@feed-reader/core";
 import { inject, injectable } from "@needle-di/core";
 import { action, computed, flow, flowResult, observable, observableRef } from "mobx";
+import { ImageAddresses } from "./ImageAddresses.ts";
 
-const EMPTY_CONTENT: ContentBody = { kind: "html", html: "" };
+const EMPTY_CONTENT: LoadedContent = { kind: "html", html: "", images: new Map(), hasMissingImages: false };
 
 export class DisplayStore {
   @observableRef accessor post: PostDetails | null = null;
-  /** Null until it's ready to read. */
+  /** Null until it's ready to read. Its HTML can be shown as it is. */
   @observableRef accessor content: ContentBody | null = null;
   /** The versions of the post that the reader can choose from. */
   @observableRef accessor sources: ContentSource[] = [];
@@ -38,6 +41,8 @@ export class DisplayStore {
   hasReset = false;
   private hasLeft = false;
   private isRecorded = false;
+  /** Of the images in what's shown now. */
+  private imageAddresses = new Map<string, string>();
   private opening: Promise<Outcome<void>> | null = null;
 
   constructor(
@@ -45,6 +50,8 @@ export class DisplayStore {
     private readonly queue: ContentQueue,
     private readonly mainContent: MainContent,
     private readonly editor: PostEditor,
+    private readonly reader: ContentReader,
+    private readonly addresses: ImageAddresses,
   ) {}
 
   /** Opening again does nothing unless it failed, so React repeating an effect can't add to the reading history. */
@@ -55,8 +62,12 @@ export class DisplayStore {
   }
 
   /** Content that arrives after this doesn't count as opened. */
-  leave(): void {
+  @action leave(): void {
     this.hasLeft = true;
+    if (!this.content) return;
+    this.clearContent();
+    // React can repeat an effect without leaving the page, so opening has to work again.
+    this.opening = null;
   }
 
   @computed get state(): ContentState | null {
@@ -141,7 +152,7 @@ export class DisplayStore {
   @flow private *changeAndShow(change: (post: PostDetails) => Promise<void>) {
     const { post } = this;
     if (!post) return;
-    this.content = null;
+    this.clearContent();
     this.readFraction = 0;
     yield* mobxFlow(change(post));
     this.sources = yield* mobxFlow(this.mainContent.findSources(post));
@@ -160,10 +171,26 @@ export class DisplayStore {
     }
     if (this.isKnownEmpty) content ??= EMPTY_CONTENT;
     if (!content || this.hasLeft) return;
-    this.content = content;
+    this.clearContent();
+    this.content = this.finishContent(content);
+    const source = this.state?.source;
+    // Not waited for, since missing images load from the web. This is for the next time.
+    if (source && content.kind === "html" && content.hasMissingImages) void this.queue.saveImages(post, source);
     if (this.isRecorded) return;
     this.isRecorded = true;
     yield* mobxFlow(this.library.recordOpened(post.id));
+  }
+
+  @action private clearContent(): void {
+    this.content = null;
+    this.addresses.release(this.imageAddresses);
+    this.imageAddresses = new Map();
+  }
+
+  private finishContent(content: LoadedContent): ContentBody {
+    if (content.kind === "pdf") return content;
+    this.imageAddresses = this.addresses.create(content.images);
+    return { kind: "html", html: this.reader.showSavedImages(content.html, this.imageAddresses) };
   }
 
   /** Whether the feed is all there is and it had no words, so preparing again would find nothing new. */
@@ -172,7 +199,7 @@ export class DisplayStore {
     return state?.status === "ready" && state.source === "feed" && state.wordCount === 0;
   }
 
-  private async loadContent(post: PostDetails): Promise<ContentBody | null> {
+  private async loadContent(post: PostDetails): Promise<LoadedContent | null> {
     const source = this.state?.status === "ready" ? this.state.source : null;
     return source && this.mainContent.load(post, source);
   }
@@ -186,9 +213,11 @@ export class DisplayStoreFactory {
     private readonly queue = inject(ContentQueue),
     private readonly mainContent = inject(MainContent),
     private readonly editor = inject(PostEditor),
+    private readonly reader = inject(ContentReader),
+    private readonly addresses = inject(ImageAddresses),
   ) {}
 
   create(): DisplayStore {
-    return new DisplayStore(this.library, this.queue, this.mainContent, this.editor);
+    return new DisplayStore(this.library, this.queue, this.mainContent, this.editor, this.reader, this.addresses);
   }
 }

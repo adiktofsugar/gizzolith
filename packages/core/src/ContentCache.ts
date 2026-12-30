@@ -1,16 +1,17 @@
 import { inject, injectable } from "@needle-di/core";
-import { and, asc, count, eq, ne, type SQL, sql } from "drizzle-orm";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import { and, count, eq, ne, type SQL, sql } from "drizzle-orm";
 import pMap from "p-map";
-import { contentFile, contentText, postBody } from "./cache-schema.ts";
+import { contentFile, contentText } from "./cache-schema.ts";
 import { Clock } from "./Clock.ts";
-import { type ContentFileName, ContentFiles, type ContentKey } from "./ContentFiles.ts";
+import { type ContentFileName, ContentFiles, type ContentKey, type ImageFileName } from "./ContentFiles.ts";
 import { CacheDatabase } from "./Database.ts";
 import type { ParsedPost } from "./FeedParser.ts";
 import { htmlToText } from "./plain-text.ts";
 
 const MEGABYTE = 1_000_000;
 const CONCURRENT_FILES = 4;
-const MOVED_AT_ONCE = 20;
 
 export interface ContentLimits {
   /** The largest file that counts as small. */
@@ -44,7 +45,29 @@ export interface ContentUsage {
 /** One version of a post. The HTML is empty when it has nothing to show. */
 export type ContentBody = { kind: "html"; html: string } | { kind: "pdf"; contents: Uint8Array };
 
+export interface SavedImage {
+  mediaType: string;
+  contents: Uint8Array;
+}
+
 type ContentFile = typeof contentFile.$inferSelect;
+
+interface NewFile {
+  contents: Uint8Array;
+  mediaType?: string;
+  /** Stands in for when the post was last opened, until it is. */
+  postDate: number;
+}
+
+// The browser's own hashing is missing when a tablet opens the dev server, since that isn't over HTTPS.
+function nameImage(url: string): ImageFileName {
+  const hash = sha256(utf8ToBytes(url));
+  return `image-${bytesToHex(hash)}`;
+}
+
+function isImageName(name: ContentFileName): name is ImageFileName {
+  return name.startsWith("image-");
+}
 
 function isFile(key: ContentKey, name: ContentFileName) {
   return and(isOfPost(key), eq(contentFile.name, name));
@@ -71,12 +94,14 @@ export class ContentCache {
   /** Returns the guids of posts that were already saved, but with other words. */
   async saveFeedContent(feedUrl: string, posts: ParsedPost[]): Promise<string[]> {
     const editedGuids: string[] = [];
-    const saveOne = async ({ guid, html }: ParsedPost): Promise<void> => {
+    const now = this.clock.now();
+    const saveOne = async ({ guid, html, publishedAt }: ParsedPost): Promise<void> => {
       if (html === null) return;
       const key = { feedUrl, guid };
       const saved = await this.findFeedContent(key);
       if (saved === html) return;
-      await this.saveFile(key, "feed.html", new TextEncoder().encode(html), this.clock.now());
+      const postDate = Math.min(publishedAt ?? now, now);
+      await this.saveFile(key, "feed.html", { contents: new TextEncoder().encode(html), postDate });
       const isEdited = saved !== null && htmlToText(saved) !== htmlToText(html);
       if (isEdited) editedGuids.push(guid);
     };
@@ -89,13 +114,12 @@ export class ContentCache {
     return this.readText(key, "feed.html");
   }
 
-  async saveSiteContent(key: ContentKey, content: ContentBody): Promise<void> {
-    const now = this.clock.now();
+  async saveSiteContent(key: ContentKey, content: ContentBody, postDate: number): Promise<void> {
     if (content.kind === "pdf") {
-      await this.saveFile(key, "site.pdf", content.contents, now);
+      await this.saveFile(key, "site.pdf", { contents: content.contents, postDate });
       await this.deleteFile(key, "site.html");
     } else {
-      await this.saveFile(key, "site.html", new TextEncoder().encode(content.html), now);
+      await this.saveFile(key, "site.html", { contents: new TextEncoder().encode(content.html), postDate });
       await this.deleteFile(key, "site.pdf");
     }
   }
@@ -108,9 +132,41 @@ export class ContentCache {
     return contents && { kind: "pdf", contents };
   }
 
+  /** Includes images, even those in the feed's version. */
   async deleteSiteContent(key: ContentKey): Promise<void> {
-    await this.deleteFile(key, "site.html");
-    await this.deleteFile(key, "site.pdf");
+    await this.deleteFiles(and(isOfPost(key), ne(contentFile.name, "feed.html")));
+  }
+
+  async saveImage(key: ContentKey, url: string, image: SavedImage, postDate: number): Promise<void> {
+    await this.saveFile(key, nameImage(url), { ...image, postDate });
+  }
+
+  /** Finds saved images by address, leaving out the rest. */
+  async findImages(key: ContentKey, urls: string[]): Promise<Map<string, SavedImage>> {
+    const saved = await this.listImages(key);
+    const images = new Map<string, SavedImage>();
+    const readOne = async (url: string): Promise<void> => {
+      const file = saved.get(nameImage(url));
+      if (!file) return;
+      const contents = await this.files.read(key, file.name);
+      if (contents) images.set(url, { contents, mediaType: file.mediaType ?? "" });
+      // Something else removed the file. While it's listed, it wouldn't be downloaded again.
+      else await this.deleteFile(key, file.name);
+    };
+    await pMap(urls, readOne, { concurrency: CONCURRENT_FILES });
+    return images;
+  }
+
+  async listMissingImages(key: ContentKey, urls: string[]): Promise<string[]> {
+    const saved = await this.listImages(key);
+    return urls.filter((url) => !saved.has(nameImage(url)));
+  }
+
+  async deleteImagesExcept(key: ContentKey, urls: string[]): Promise<void> {
+    const saved = await this.listImages(key);
+    const keptNames = new Set<ContentFileName>(urls.map(nameImage));
+    const unused = [...saved.keys()].filter((name) => !keptNames.has(name));
+    for (const name of unused) await this.deleteFile(key, name);
   }
 
   /** Posts download this again when they're opened. */
@@ -167,43 +223,48 @@ export class ContentCache {
    * feed may no longer have it.
    */
   async evict(finished: ContentKey[]): Promise<void> {
-    const leastRecentFirst = await this.database.orm
-      .select()
-      .from(contentFile)
-      .where(ne(contentFile.name, "feed.html"))
-      .orderBy(asc(contentFile.usedAt));
-    const small = leastRecentFirst.filter((file) => file.size <= this.limits.smallFileBytes);
-    const large = leastRecentFirst.filter((file) => file.size > this.limits.smallFileBytes);
-    const finishedKeys = new Set(finished.map(describeKey));
-    await this.evictUntil(this.limits.smallTotalBytes, small, finishedKeys);
-    await this.evictUntil(this.limits.largeTotalBytes, large, finishedKeys);
+    const files = await this.database.orm.select().from(contentFile);
+    const usedAt = new Map<string, number>();
+    for (const file of files) {
+      const post = describeKey(file);
+      usedAt.set(post, Math.max(usedAt.get(post) ?? 0, file.usedAt));
+    }
+    const removable = files.filter((file) => file.name !== "feed.html");
+    const small = removable.filter((file) => file.size <= this.limits.smallFileBytes);
+    const large = removable.filter((file) => file.size > this.limits.smallFileBytes);
+    const finishedPosts = new Set(finished.map(describeKey));
+    await this.evictUntil(this.limits.smallTotalBytes, small, usedAt, finishedPosts);
+    await this.evictUntil(this.limits.largeTotalBytes, large, usedAt, finishedPosts);
   }
 
-  /** Bodies used to be rows in the cache. Each goes once its file is written, so stopping partway loses nothing. */
-  async moveOldBodies(): Promise<void> {
-    while (true) {
-      const bodies = await this.database.orm.select().from(postBody).limit(MOVED_AT_ONCE);
-      if (bodies.length === 0) return;
-      for (const { feedUrl, guid, html, storedAt } of bodies) {
-        await this.saveFile({ feedUrl, guid }, "feed.html", new TextEncoder().encode(html), storedAt);
-        await this.database.orm.delete(postBody).where(and(eq(postBody.feedUrl, feedUrl), eq(postBody.guid, guid)));
+  /** Removes whole posts, since an article that lost some of its images is hardly better than one that lost all. */
+  private async evictUntil(
+    limit: number,
+    files: ContentFile[],
+    usedAt: Map<string, number>,
+    finishedPosts: Set<string>,
+  ): Promise<void> {
+    const filesByPost = Map.groupBy(files, describeKey);
+    const leastRecentFirst = [...filesByPost.keys()].sort((a, b) => usedAt.get(a)! - usedAt.get(b)!);
+    // The latest is probably being read, even if it's over the limit by itself.
+    const removable = leastRecentFirst.slice(0, -1);
+    const finished = removable.filter((post) => finishedPosts.has(post));
+    const unfinished = removable.filter((post) => !finishedPosts.has(post));
+
+    let total = files.reduce((sum, file) => sum + file.size, 0);
+    for (const post of [...finished, ...unfinished]) {
+      if (total <= limit) return;
+      for (const file of filesByPost.get(post)!) {
+        await this.deleteFile(file, file.name);
+        total -= file.size;
       }
     }
   }
 
-  private async evictUntil(limit: number, leastRecentFirst: ContentFile[], finishedKeys: Set<string>): Promise<void> {
-    // The latest is probably being read, even if it's over the limit by itself.
-    const removable = leastRecentFirst.slice(0, -1);
-    const isFinished = (file: ContentFile) => finishedKeys.has(describeKey(file));
-    const finished = removable.filter(isFinished);
-    const unfinished = removable.filter((file) => !isFinished(file));
-
-    let total = leastRecentFirst.reduce((sum, file) => sum + file.size, 0);
-    for (const file of [...finished, ...unfinished]) {
-      if (total <= limit) return;
-      await this.deleteFile(file, file.name);
-      total -= file.size;
-    }
+  private async listImages(key: ContentKey): Promise<Map<ContentFileName, ContentFile>> {
+    const files = await this.database.orm.select().from(contentFile).where(isOfPost(key));
+    const images = files.filter((file) => isImageName(file.name));
+    return new Map(images.map((file) => [file.name, file]));
   }
 
   private async readText(key: ContentKey, name: ContentFileName): Promise<string | null> {
@@ -211,21 +272,23 @@ export class ContentCache {
     return contents && new TextDecoder().decode(contents);
   }
 
-  private async saveFile(key: ContentKey, name: ContentFileName, contents: Uint8Array, usedAt: number): Promise<void> {
+  private async saveFile(key: ContentKey, name: ContentFileName, file: NewFile): Promise<void> {
     const { feedUrl, guid } = key;
+    const { contents, mediaType = null, postDate } = file;
     const size = contents.length;
     // The row goes last, so it can't list a file that was never written.
     await this.files.write(key, name, contents);
     await this.database.orm
       .insert(contentFile)
-      .values({ feedUrl, guid, name, size, usedAt })
+      .values({ feedUrl, guid, name, size, mediaType, usedAt: postDate })
+      // usedAt stays as it was, since the post may have been opened.
       .onConflictDoUpdate({
         target: [contentFile.feedUrl, contentFile.guid, contentFile.name],
-        set: { size, usedAt },
+        set: { size, mediaType },
       });
   }
 
-  private async deleteFiles(condition: SQL): Promise<void> {
+  private async deleteFiles(condition: SQL | undefined): Promise<void> {
     const files = await this.database.orm.select().from(contentFile).where(condition);
     await pMap(files, (file) => this.deleteFile(file, file.name), { concurrency: CONCURRENT_FILES });
   }

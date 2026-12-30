@@ -6,7 +6,10 @@ export interface ContentKey {
 
 export const CONTENT_FILE_NAMES = ["feed.html", "site.html", "site.pdf"] as const;
 
-export type ContentFileName = (typeof CONTENT_FILE_NAMES)[number];
+/** An image shown by any version of the post, named after a hash of its address. */
+export type ImageFileName = `image-${string}`;
+
+export type ContentFileName = (typeof CONTENT_FILE_NAMES)[number] | ImageFileName;
 
 /** A folder of files for each post. Supplied by the app that hosts core, which decides where they live. */
 export abstract class ContentFiles {

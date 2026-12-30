@@ -1,5 +1,5 @@
 import { inject, injectable } from "@needle-di/core";
-import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, or, type SQL, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, not, or, type SQL, sql } from "drizzle-orm";
 import { Clock } from "./Clock.ts";
 import { LibraryDatabase } from "./Database.ts";
 import type { ContentKey } from "./ContentFiles.ts";
@@ -43,8 +43,11 @@ export interface Post {
 export interface UnpreparedPost extends ContentKey {
   id: number;
   url: string | null;
+  date: number;
   /** Whether there's earlier content to read meanwhile. */
   isReady: boolean;
+  /** The version whose images are all that's left to save. Null when there's more to do. */
+  imageSource: ContentSource | null;
 }
 
 export interface ReadyContent {
@@ -52,6 +55,8 @@ export interface ReadyContent {
   wordCount: number;
   /** Whether the reader picked the source. */
   isChosen: boolean;
+  /** Whether saving its images was tried, even if some couldn't be. */
+  hasImages: boolean;
 }
 
 export interface ContentFailure {
@@ -284,21 +289,39 @@ export class Library {
       .where(inArray(postContent.postId, editedPosts));
   }
 
-  /** Newest first. Leaves out posts that keep failing, which only the reader can ask to try again. */
+  /**
+   * Newest first, with posts that only lack images after the rest. Leaves out posts that keep failing, which only the
+   * reader can ask to try again.
+   */
   async listUnprepared(retryFailed: boolean): Promise<UnpreparedPost[]> {
     const hasFailed = eq(postContent.status, "failed");
     const needsPreparing = or(isNull(postContent.postId), postContent.isOutdated, retryFailed ? hasFailed : undefined);
     const isWorthTrying = or(isNull(postContent.postId), lt(postContent.failures, MAX_FAILURES));
+    const needsContent = sql<number>`(${and(needsPreparing, isWorthTrying)})`;
+    const needsImages = and(eq(postContent.status, "ready"), not(postContent.hasImages));
     // The reading history still lists posts of removed feeds.
     const isListed = or(isNull(feed.removedAt), isNotNull(lastOpenedAt));
     const rows = await this.database.orm
-      .select({ id: post.id, guid: post.guid, url: post.url, feedUrl: feed.url, status: postContent.status })
+      .select({
+        id: post.id,
+        guid: post.guid,
+        url: post.url,
+        date: post.sortAt,
+        feedUrl: feed.url,
+        status: postContent.status,
+        source: postContent.source,
+        needsContent,
+      })
       .from(post)
       .innerJoin(feed, eq(feed.id, post.feedId))
       .leftJoin(postContent, eq(postContent.postId, post.id))
-      .where(and(isListed, needsPreparing, isWorthTrying))
-      .orderBy(desc(post.sortAt), desc(post.id));
-    return rows.map(({ status, ...unprepared }) => ({ ...unprepared, isReady: status === "ready" }));
+      .where(and(isListed, or(needsContent, needsImages)))
+      .orderBy(desc(needsContent), desc(post.sortAt), desc(post.id));
+    return rows.map(({ status, source, needsContent, ...unprepared }) => ({
+      ...unprepared,
+      isReady: status === "ready",
+      imageSource: needsContent ? null : source,
+    }));
   }
 
   async findChosenSource(postId: number): Promise<ContentSource | null> {
@@ -318,6 +341,10 @@ export class Library {
       .onConflictDoUpdate({ target: postContent.postId, set: saved })
       .returning(contentColumns)
       .get();
+  }
+
+  async markImagesTried(postId: number): Promise<void> {
+    await this.database.orm.update(postContent).set({ hasImages: true }).where(eq(postContent.postId, postId));
   }
 
   /** Returns what's saved afterwards, which is still the earlier content if that was to be kept. */

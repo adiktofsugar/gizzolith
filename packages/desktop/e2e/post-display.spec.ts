@@ -96,7 +96,10 @@ test("say why a post can't be shown, which its feed's version can replace", asyn
   await expect(problem).toBeVisible();
 });
 
-test("read an article and a PDF while their site is down", async ({ page, request }) => {
+test("read articles with images, and a PDF, while their site is down", async ({ page, context, request }) => {
+  const leaf = page.getByRole("article").getByRole("img", { name: "A leaf" });
+  await openPost(page, "Full essay");
+  await expect(leaf).toHaveAttribute("src", /^data:image\/svg/);
   await openPost(page, "Teaser");
   await expect(page.getByRole("article").first()).toBeVisible();
   await openPost(page, "Paper");
@@ -104,6 +107,17 @@ test("read an article and a PDF while their site is down", async ({ page, reques
 
   await request.get(`${FIXTURE_ORIGIN}/go-offline`);
   try {
+    await openPost(page, "Full essay");
+    await expect(leaf).toHaveJSProperty("naturalWidth", 40);
+    const requested = await request.get(`${FIXTURE_ORIGIN}/requested-paths`);
+    expect(await requested.json()).not.toContain("/leaf.svg");
+    expect(await requested.json()).not.toContain("/posts/full");
+    const newTab = context.waitForEvent("page");
+    await page.getByRole("img", { name: "A dot" }).click();
+    const savedImage = await newTab;
+    await expect(savedImage).toHaveURL(/^blob:/);
+    await expect(savedImage.locator("img")).toHaveJSProperty("naturalWidth", 1);
+    await savedImage.close();
     await openPost(page, "Teaser");
     await expect(page.getByRole("article").first()).toContainText("The rest of the story.");
     await openPost(page, "Paper");

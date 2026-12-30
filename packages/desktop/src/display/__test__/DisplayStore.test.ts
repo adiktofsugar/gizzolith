@@ -1,7 +1,9 @@
 import {
   type ContentQueue,
+  type ContentReader,
   type ContentState,
   type Library,
+  type LoadedContent,
   type MainContent,
   type PostDetails,
   type PostEditor,
@@ -9,6 +11,7 @@ import {
 import { observable, runInAction } from "mobx";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DisplayStore } from "../DisplayStore.ts";
+import type { ImageAddresses } from "../ImageAddresses.ts";
 
 const POST: PostDetails = {
   id: 1,
@@ -30,7 +33,9 @@ const POST: PostDetails = {
 const PENDING: ContentState = { status: "pending", source: null, wordCount: null, problem: null };
 const READY: ContentState = { status: "ready", source: "site", wordCount: 5, problem: null };
 const FAILED: ContentState = { status: "failed", source: null, wordCount: null, problem: "Gone" };
-const BODY = { kind: "html", html: "<p>Text</p>" } as const;
+const LOADED: LoadedContent = { kind: "html", html: "<p>Text</p>", images: new Map(), hasMissingImages: false };
+const BODY = { kind: "html", html: "<p>Text</p>" };
+const EMPTY = { kind: "html", html: "" };
 
 describe("DisplayStore", () => {
   const findPost = vi.fn();
@@ -38,11 +43,15 @@ describe("DisplayStore", () => {
   const load = vi.fn();
   const findSources = vi.fn();
   const prepareNow = vi.fn();
+  const saveImages = vi.fn();
   const useSource = vi.fn();
   const retry = vi.fn();
   const recalculate = vi.fn();
   const saveReadPercent = vi.fn();
   const resetReadPercent = vi.fn();
+  const showSavedImages = vi.fn();
+  const createAddresses = vi.fn();
+  const release = vi.fn();
   const state = observable.box(READY, { deep: false });
   let store: DisplayStore;
 
@@ -55,12 +64,16 @@ describe("DisplayStore", () => {
     setState(READY);
     findPost.mockResolvedValue(POST);
     findSources.mockResolvedValue(["feed", "site"]);
-    load.mockResolvedValue(BODY);
+    load.mockResolvedValue(LOADED);
+    showSavedImages.mockImplementation((html: string) => html);
+    createAddresses.mockReturnValue(new Map());
     store = new DisplayStore(
       { findPost, recordOpened } as unknown as Library,
-      { stateOf: () => state.get(), prepareNow, useSource, retry, recalculate } as unknown as ContentQueue,
+      { stateOf: () => state.get(), prepareNow, saveImages, useSource, retry, recalculate } as unknown as ContentQueue,
       { load, findSources } as unknown as MainContent,
       { saveReadPercent, resetReadPercent } as unknown as PostEditor,
+      { showSavedImages } as unknown as ContentReader,
+      { create: createAddresses, release } as unknown as ImageAddresses,
     );
   });
 
@@ -111,6 +124,39 @@ describe("DisplayStore", () => {
     expect(recordOpened).toHaveBeenCalledOnce();
   });
 
+  it("saves missing images for next time, without waiting for them", async () => {
+    await store.open(7, 1);
+    expect(saveImages).not.toHaveBeenCalled();
+
+    load.mockResolvedValue({ ...LOADED, hasMissingImages: true });
+    saveImages.mockReturnValue(new Promise(() => {}));
+    await store.retry();
+    expect(store.content).toMatchObject({ html: "<p>Text</p>" });
+    expect(saveImages).toHaveBeenCalledExactlyOnceWith(POST, "site");
+  });
+
+  it("shows saved images until it's left or its content is replaced, and can then open again", async () => {
+    const [first, second, third] = ["blob:1", "blob:2", "blob:3"].map((address) => new Map([["https://a.example/1.png", address]]));
+    createAddresses.mockReturnValueOnce(first).mockReturnValueOnce(second).mockReturnValueOnce(third);
+    showSavedImages.mockReturnValue("<p>With images</p>");
+    await store.open(7, 1);
+    expect(showSavedImages).toHaveBeenCalledWith("<p>Text</p>", first);
+    expect(store.content).toEqual({ kind: "html", html: "<p>With images</p>" });
+    expect(release).not.toHaveBeenCalledWith(first);
+
+    await store.retry();
+    expect(release).toHaveBeenCalledWith(first);
+    expect(release).not.toHaveBeenCalledWith(second);
+    store.leave();
+    expect(release).toHaveBeenCalledWith(second);
+    expect(store.content).toBeNull();
+
+    await store.open(7, 1);
+    expect(store.content).toEqual({ kind: "html", html: "<p>With images</p>" });
+    expect(release).not.toHaveBeenCalledWith(third);
+    expect(recordOpened).toHaveBeenCalledOnce();
+  });
+
   it("downloads content again after it was removed to save space", async () => {
     load.mockResolvedValueOnce(null);
     await store.open(7, 1);
@@ -123,7 +169,7 @@ describe("DisplayStore", () => {
     load.mockResolvedValue(null);
     await store.open(7, 1);
     expect(prepareNow).not.toHaveBeenCalled();
-    expect(store.content).toEqual({ kind: "html", html: "" });
+    expect(store.content).toEqual(EMPTY);
   });
 
   it("shows a post as empty once its feed content was deleted and its site has nothing either", async () => {
@@ -132,7 +178,7 @@ describe("DisplayStore", () => {
     prepareNow.mockImplementation(async () => setState({ ...READY, source: "feed", wordCount: 0 }));
     await store.open(7, 1);
     expect(prepareNow).toHaveBeenCalledOnce();
-    expect(store.content).toEqual({ kind: "html", html: "" });
+    expect(store.content).toEqual(EMPTY);
   });
 
   it("switches to the other version, and decides again", async () => {

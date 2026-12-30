@@ -34,7 +34,7 @@ describe("InboxStore", () => {
   });
 
   async function makeReady(postId: number): Promise<void> {
-    await library.saveReadyContent(postId, { source: "feed", wordCount: 5, isChosen: false });
+    await library.saveReadyContent(postId, { source: "feed", wordCount: 5, isChosen: false, hasImages: true });
   }
 
   async function pickTitles(): Promise<string[]> {

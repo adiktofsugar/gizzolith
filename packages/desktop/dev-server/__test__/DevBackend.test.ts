@@ -112,6 +112,18 @@ describe("the content endpoints", () => {
   });
 });
 
+it("refuses a content file with any other name", async () => {
+  const { api } = await connect();
+  const key = { feedUrl: "https://a.example/feed", guid: "a" };
+  const image = `image-${"0a".repeat(32)}` as const;
+  const saved = await api.content.$put({ query: { ...key, name: image } }, { init: { body: new Uint8Array([1]) } });
+  expect(saved.status).toBe(204);
+  for (const name of ["image-../../outside", `${image}/..`, "other.html"]) {
+    const response = await api.content.$get({ query: { ...key, name: name as typeof image } });
+    expect(response.status).toBe(400);
+  }
+});
+
 describe("the database endpoints", () => {
   it("runs a batch in one transaction and returns each statement's rows", async () => {
     const { api } = await connect();

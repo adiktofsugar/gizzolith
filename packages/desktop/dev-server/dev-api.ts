@@ -1,5 +1,5 @@
 // The browser takes its client's types from this module, so nothing here may depend on Node.
-import type { ContentFileName, ContentKey, SqlRow, SqlStatement } from "@feed-reader/core";
+import type { ContentFileName, ContentKey, ImageFileName, SqlRow, SqlStatement } from "@feed-reader/core";
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 import { z } from "zod";
@@ -39,7 +39,9 @@ const sqlStatement = z.object({
 const sqlBatch = z.object({ statements: z.array(sqlStatement) });
 const migrationStart = z.object({ fromVersion: z.number() });
 // Listed here because Node, which loads this for Vite, can't run core itself.
-const contentFileName = z.enum(["feed.html", "site.html", "site.pdf"] satisfies ContentFileName[]);
+const fixedFileName = z.enum(["feed.html", "site.html", "site.pdf"] satisfies ContentFileName[]);
+const imageFileName = z.custom<ImageFileName>((name) => typeof name === "string" && /^image-[0-9a-f]{64}$/.test(name));
+const contentFileName = z.union([fixedFileName, imageFileName]);
 const contentFile = z.object({ feedUrl: z.string(), guid: z.string(), name: contentFileName });
 const relayRequest = z.object({
   url: z.string(),

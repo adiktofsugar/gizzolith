@@ -9,7 +9,7 @@ const READY: SavedContent = { status: "ready", source: "site", wordCount: 5, pro
 const FAILED: SavedContent = { status: "failed", source: null, wordCount: null, problem: "Gone" };
 
 function unprepared(id: number, site = `site${id}.example`, isReady = false): UnpreparedPost {
-  return { id, feedUrl: "https://a.example/feed", guid: String(id), url: `https://${site}/${id}`, isReady };
+  return { id, feedUrl: "https://a.example/feed", guid: String(id), url: `https://${site}/${id}`, date: id, isReady, imageSource: null };
 }
 
 interface Preparation {
@@ -25,6 +25,8 @@ describe("ContentQueue", () => {
   const isOverLimit = vi.fn();
   const evict = vi.fn();
   const forget = vi.fn();
+  const saveImages = vi.fn();
+  const markUsed = vi.fn();
   /** Every preparation so far, in order. */
   let started: Preparation[];
   let queue: ContentQueue;
@@ -40,8 +42,8 @@ describe("ContentQueue", () => {
     };
     queue = new ContentQueue(
       { listUnprepared, listDonePosts: async () => [] } as unknown as Library,
-      { prepare, forget } as unknown as MainContent,
-      { isOverLimit, evict } as unknown as ContentCache,
+      { prepare, forget, saveImages } as unknown as MainContent,
+      { isOverLimit, evict, markUsed } as unknown as ContentCache,
     );
   });
 
@@ -127,6 +129,39 @@ describe("ContentQueue", () => {
     expect(statusOf(1)).toBe("pending");
     started[0]!.finish(READY);
     await recalculating;
+  });
+
+  it("saves only the images of posts that have the rest, after preparing the others", async () => {
+    const onlyImages: UnpreparedPost = { ...unprepared(9, "a.example", true), imageSource: "feed" };
+    await start([onlyImages]);
+    expect(saveImages).toHaveBeenCalledExactlyOnceWith(onlyImages, "feed");
+    await vi.waitFor(() => expect(queue.finishedCount).toBe(1));
+
+    saveImages.mockClear();
+    await start([onlyImages, ...[1, 2, 3, 4].map((id) => unprepared(id))]);
+    expect(startedIds()).toEqual([1, 2, 3, 4]);
+    expect(saveImages).not.toHaveBeenCalled();
+    started[0]!.finish(READY);
+    await vi.waitFor(() => expect(saveImages).toHaveBeenCalledOnce());
+  });
+
+  it("leaves a post as it is when its images can't be saved", async () => {
+    saveImages.mockRejectedValue(new Error("The disk is full"));
+    await queue.saveImages(unprepared(1), "site");
+    expect(queue.stateOf({ id: 1, content: READY })).toEqual(READY);
+  });
+
+  it("counts an opened post as used before making room, but not one prepared in the background", async () => {
+    isOverLimit.mockResolvedValue(true);
+    await start([unprepared(1)]);
+    started[0]!.finish(READY);
+    await vi.waitFor(() => expect(evict).toHaveBeenCalledOnce());
+    expect(markUsed).not.toHaveBeenCalled();
+
+    const opened = queue.prepareNow(unprepared(2));
+    started[1]!.finish(READY);
+    await opened;
+    expect(markUsed.mock.invocationCallOrder[0]).toBeLessThan(evict.mock.invocationCallOrder[1]!);
   });
 
   it("makes room once the content takes up too much", async () => {

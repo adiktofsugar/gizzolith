@@ -12,6 +12,14 @@ export class FakeContentReader implements ContentReader {
     return html;
   }
 
+  listImages(html: string): string[] {
+    return [...html.matchAll(/<img src="([^"]+)"/g)].map(([, url]) => url!);
+  }
+
+  showSavedImages(html: string): string {
+    return html;
+  }
+
   hasContent(html: string): boolean {
     return htmlToText(html) !== "" || html.includes("<img");
   }

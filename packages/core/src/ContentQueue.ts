@@ -49,7 +49,11 @@ export class ContentQueue {
     const added = unprepared.filter((post) => !this.active.has(post.id));
     const addedIds = new Set(added.map((post) => post.id));
     const alreadyWaiting = this.waiting.filter((post) => !addedIds.has(post.id));
-    this.waiting = [...added, ...alreadyWaiting];
+    const waiting = [...added, ...alreadyWaiting];
+    // Those that only lack images can be read already.
+    const withoutContent = waiting.filter((post) => post.imageSource === null);
+    const withoutImages = waiting.filter((post) => post.imageSource !== null);
+    this.waiting = [...withoutContent, ...withoutImages];
     this.markPending(added.filter((post) => !post.isReady));
     this.fill();
   }
@@ -69,7 +73,14 @@ export class ContentQueue {
       await alreadyActive.finished;
       if (!options) return;
     }
-    await this.run(post, options ?? {});
+    await this.prepareForReader(post, options ?? {});
+  }
+
+  /** Downloads images that are missing from content that's already shown. They load from the web meanwhile. */
+  async saveImages(post: PostSource, source: ContentSource): Promise<void> {
+    const alreadyActive = this.active.get(post.id);
+    if (alreadyActive) await alreadyActive.finished;
+    else await this.run(post, () => flowResult(this.processImages(post, source)));
   }
 
   async retry(post: Pick<Post, "id" | "feedId">): Promise<void> {
@@ -85,7 +96,7 @@ export class ContentQueue {
   async recalculate(post: PostSource): Promise<void> {
     await this.active.get(post.id)?.finished;
     await this.mainContent.forget(post);
-    await this.run(post, {});
+    await this.prepareForReader(post, {});
   }
 
   /** Keeps the cache within its limits. A failure says nothing about the posts being prepared, so it's kept apart. */
@@ -115,25 +126,43 @@ export class ContentQueue {
         return site === null || !busySites.has(site);
       });
       if (!next) return;
-      void this.run(next, { keepOnFailure: next.isReady });
+      if (next.imageSource) void this.saveImages(next, next.imageSource);
+      else void this.run(next, () => flowResult(this.process(next, { keepOnFailure: next.isReady })));
     }
   }
 
-  private run(post: PostSource, options: PreparationOptions): Promise<void> {
+  private prepareForReader(post: PostSource, options: PreparationOptions): Promise<void> {
+    return this.run(post, async () => {
+      await flowResult(this.process(post, options));
+      // Otherwise an old post could be removed to save space before it's even shown.
+      await this.contents.markUsed(post);
+    });
+  }
+
+  private run(post: PostSource, work: () => Promise<void>): Promise<void> {
     this.waiting = this.waiting.filter((waiting) => waiting.id !== post.id);
-    const finished = this.runToEnd(post, options);
+    const finished = this.runToEnd(post, work);
     this.active.set(post.id, { site: findSite(post), finished });
     return finished;
   }
 
-  private async runToEnd(post: PostSource, options: PreparationOptions): Promise<void> {
+  private async runToEnd(post: PostSource, work: () => Promise<void>): Promise<void> {
     try {
-      await flowResult(this.process(post, options));
+      await work();
     } finally {
       this.active.delete(post.id);
       this.fill();
     }
     await this.freeSpace();
+  }
+
+  @flow private *processImages(post: PostSource, source: ContentSource) {
+    try {
+      yield* mobxFlow(this.mainContent.saveImages(post, source));
+    } catch {
+      // The post can still be read, and this is tried again after the next refresh or when it's opened.
+    }
+    this.finishedCount += 1;
   }
 
   @flow private *process(post: PostSource, options: PreparationOptions) {

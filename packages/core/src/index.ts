@@ -1,11 +1,18 @@
 export { App } from "./App.ts";
 export { ArticleFetcher } from "./ArticleFetcher.ts";
 export { AsyncState, type Outcome } from "./AsyncState.ts";
-export { type ContentBody, ContentCache, type ContentUsage, type LimitedSpace, type SpaceUsed } from "./ContentCache.ts";
-export { type ContentFileName, ContentFiles, type ContentKey } from "./ContentFiles.ts";
+export {
+  type ContentBody,
+  ContentCache,
+  type ContentUsage,
+  type LimitedSpace,
+  type SavedImage,
+  type SpaceUsed,
+} from "./ContentCache.ts";
+export { type ContentFileName, ContentFiles, type ContentKey, type ImageFileName } from "./ContentFiles.ts";
 export { ContentQueue } from "./ContentQueue.ts";
 export { ContentReader } from "./ContentReader.ts";
-export { MainContent, type PostSource } from "./MainContent.ts";
+export { type LoadedContent, MainContent, type PostSource } from "./MainContent.ts";
 export { type ContentSource, type ContentState, type SavedContent } from "./post-content.ts";
 export { mobxFlow } from "./mobx-flow.ts";
 export { findWords } from "./word-count.ts";

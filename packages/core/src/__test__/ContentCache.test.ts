@@ -4,6 +4,7 @@ import { FakeContentFiles } from "../../test-support/FakeContentFiles.ts";
 import { MigratedDatabases } from "../../test-support/MigratedDatabases.ts";
 import { samplePost } from "../../test-support/sample-feeds.ts";
 import { ContentCache } from "../ContentCache.ts";
+import type { ContentFileName } from "../ContentFiles.ts";
 
 const FEED_URL = "https://a.example/feed";
 const LIMITS = { smallFileBytes: 10, smallTotalBytes: 20, largeTotalBytes: 100 };
@@ -27,7 +28,7 @@ describe("ContentCache", () => {
 
   async function savePdf(guid: string, size: number): Promise<void> {
     clock.time += 1;
-    await cache.saveSiteContent(keyOf(guid), { kind: "pdf", contents: new Uint8Array(size) });
+    await cache.saveSiteContent(keyOf(guid), { kind: "pdf", contents: new Uint8Array(size) }, clock.time);
   }
 
   async function savedSites(): Promise<unknown[]> {
@@ -52,7 +53,7 @@ describe("ContentCache", () => {
   });
 
   it("replaces a page with the PDF that took its place", async () => {
-    await cache.saveSiteContent(keyOf("a"), { kind: "html", html: "<p>Page</p>" });
+    await cache.saveSiteContent(keyOf("a"), { kind: "html", html: "<p>Page</p>" }, clock.time);
     expect(await cache.findSiteContent(keyOf("a"))).toEqual({ kind: "html", html: "<p>Page</p>" });
     await savePdf("a", 3);
     expect(await cache.findSiteContent(keyOf("a"))).toEqual({ kind: "pdf", contents: new Uint8Array(3) });
@@ -104,7 +105,7 @@ describe("ContentCache", () => {
 
   it("deletes everything from sites at once, but not what feeds contained", async () => {
     await cache.saveFeedContent(FEED_URL, [samplePost("a", { html: "From the feed" })]);
-    await cache.saveSiteContent(keyOf("a"), { kind: "html", html: "<p>Page</p>" });
+    await cache.saveSiteContent(keyOf("a"), { kind: "html", html: "<p>Page</p>" }, clock.time);
     await savePdf("b", 50);
     await cache.deleteAllSiteContent();
     expect(await savedSites()).toEqual([]);
@@ -121,17 +122,58 @@ describe("ContentCache", () => {
     expect(await savedSites()).toEqual(["a"]);
   });
 
-  it("moves bodies out of the database, continuing after an interruption", async () => {
-    const insert = "INSERT INTO post_body (feed_url, guid, html, stored_at) VALUES (?, ?, ?, 5)";
-    const guids = Array.from({ length: 30 }, (_, index) => `post ${index}`);
-    await databases.cache.batch(guids.map((guid) => ({ sql: insert, params: [FEED_URL, guid, `Body of ${guid}`] })));
+  function imageOf(size: number) {
+    return { mediaType: "image/png", contents: new Uint8Array(size) };
+  }
 
-    files.remainingWrites = 25;
-    await expect(cache.moveOldBodies()).rejects.toThrow("The disk is full");
-    files.remainingWrites = Infinity;
-    await cache.moveOldBodies();
+  it("finds saved images by address, and lists the others as missing", async () => {
+    await cache.saveImage(keyOf("a"), "https://a.example/1.png", imageOf(3), clock.time);
+    const urls = ["https://a.example/1.png", "https://a.example/2.png"];
+    expect([...(await cache.findImages(keyOf("a"), urls))]).toEqual([["https://a.example/1.png", imageOf(3)]]);
+    expect(await cache.listMissingImages(keyOf("a"), urls)).toEqual(["https://a.example/2.png"]);
+    expect(await cache.listMissingImages(keyOf("b"), urls)).toEqual(urls);
 
-    expect(await databases.cache.query({ sql: "SELECT count(*) FROM post_body" })).toEqual([[0]]);
-    for (const guid of guids) expect(await cache.findFeedContent(keyOf(guid))).toBe(`Body of ${guid}`);
+    await cache.deleteSiteContent(keyOf("a"));
+    expect(await cache.listMissingImages(keyOf("a"), urls)).toEqual(urls);
+  });
+
+  it("misses an image whose file is gone, so it can be downloaded again", async () => {
+    const url = "https://a.example/1.png";
+    await cache.saveImage(keyOf("a"), url, imageOf(3), clock.time);
+    const [row] = await databases.cache.query({ sql: "SELECT name FROM content_file" });
+    await files.delete(keyOf("a"), row![0] as ContentFileName);
+    expect((await cache.findImages(keyOf("a"), [url])).size).toBe(0);
+    expect(await cache.listMissingImages(keyOf("a"), [url])).toEqual([url]);
+  });
+
+  it("removes a post together with its images, and keeps all of the latest", async () => {
+    for (const guid of ["a", "b"]) {
+      await savePdf(guid, 8);
+      await cache.saveImage(keyOf(guid), "https://a.example/1.png", imageOf(8), clock.time);
+    }
+    clock.time += 1;
+    await cache.markUsed(keyOf("a"));
+    await cache.evict([]);
+    expect(await savedSites()).toEqual(["a", "a"]);
+
+    await cache.saveImage(keyOf("a"), "https://a.example/2.png", imageOf(8), 0);
+    await cache.evict([]);
+    expect(await savedSites()).toEqual(["a", "a", "a"]);
+  });
+
+  it("removes older posts first when none were opened, whichever was downloaded first", async () => {
+    const pdf = { kind: "pdf", contents: new Uint8Array(10) } as const;
+    await cache.saveSiteContent(keyOf("new"), pdf, 3);
+    await cache.saveSiteContent(keyOf("middle"), pdf, 2);
+    await cache.saveSiteContent(keyOf("old"), pdf, 1);
+    await cache.evict([]);
+    expect(await savedSites()).toEqual(["middle", "new"]);
+  });
+
+  it("still counts a post as opened after it's downloaded again", async () => {
+    await savePdf("a", 10);
+    await cache.markUsed(keyOf("a"));
+    await cache.saveSiteContent(keyOf("a"), { kind: "pdf", contents: new Uint8Array(9) }, 1);
+    expect(await databases.cache.query({ sql: "SELECT size, used_at FROM content_file" })).toEqual([[9, clock.time]]);
   });
 });

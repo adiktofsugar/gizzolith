@@ -47,11 +47,11 @@ const SavedContent = observer(function SavedContent() {
       {loadStatus}
       <StorageGroup
         name="Cache"
-        description="Copies of the pages and PDFs that posts link to, for reading offline. They can be downloaded again."
+        description="Images in posts, and copies of the pages and PDFs that posts link to, for reading offline. They can be downloaded again."
       >
         <SpaceUsage
           name="Articles"
-          description="Pages and smaller PDFs. When this is full, posts you're done with are removed first, then those unused for longest."
+          description="Pages, images and smaller PDFs. When this is full, posts you're done with are removed first, then those unused for longest."
           space={small}
         />
         <SpaceUsage
@@ -69,7 +69,7 @@ const SavedContent = observer(function SavedContent() {
           isRunning={emptyCache.isLoading}
         >
           <Text>
-            Posts download their page or PDF again when you open them. That needs a connection, and only works while the
+            Posts download their page or PDF, and their images, again when you open them. That needs a connection, and only works while the
             site still has it.
           </Text>
         </ConfirmedButton>
