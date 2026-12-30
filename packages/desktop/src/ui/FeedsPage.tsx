@@ -3,19 +3,11 @@ import { Anchor, Button, Group, Stack, Text, Title } from "@mantine/core";
 import { observer } from "mobx-react-lite";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
+import { FileSaver } from "../platform/FileSaver.ts";
 import classes from "./PostTable.module.css";
 import { ErrorAlert } from "./ErrorAlert.tsx";
-import { useService } from "./hooks.ts";
+import { useReportedAction, useService } from "./hooks.ts";
 import { useClearedErrors } from "./use-cleared-errors.ts";
-
-function downloadText(name: string, text: string): void {
-  const objectUrl = URL.createObjectURL(new Blob([text], { type: "text/x-opml" }));
-  const link = document.createElement("a");
-  link.href = objectUrl;
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(objectUrl);
-}
 
 function FeedRow({ feed, children }: { feed: Feed; children?: ReactNode }) {
   return (
@@ -39,6 +31,8 @@ function FeedRow({ feed, children }: { feed: Feed; children?: ReactNode }) {
 
 export const FeedsPage = observer(function FeedsPage() {
   const store = useService(FeedStore);
+  const files = useService(FileSaver);
+  const exporting = useReportedAction(() => files.saveText("feeds.opml", store.exportOpml()));
   const { restoreFeed } = store.asyncStates;
   useClearedErrors([restoreFeed]);
 
@@ -49,7 +43,8 @@ export const FeedsPage = observer(function FeedsPage() {
         <Button
           variant="default"
           disabled={store.feeds.length === 0}
-          onClick={() => downloadText("feeds.opml", store.exportOpml())}
+          loading={exporting.isRunning}
+          onClick={() => exporting.run()}
         >
           Export OPML
         </Button>

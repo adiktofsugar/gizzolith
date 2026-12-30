@@ -1,0 +1,9 @@
+#!/bin/sh
+# Starts setup.ts, whose packages have to be there first. They only go in this project's node_modules.
+set -eu
+
+cd "$(dirname "$0")/.."
+if [ ! -d node_modules/minimist ]; then
+    npx pnpm@10 install
+fi
+exec node scripts/setup.ts "$@"

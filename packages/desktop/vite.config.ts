@@ -1,19 +1,23 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
-import { DevBackendPlugin } from "./dev-server/DevBackendPlugin.ts";
+
+/** Tauri sets it when the page is for another device, which can't reach this one as `localhost`. */
+const deviceHost = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
-  plugins: [react(), new DevBackendPlugin()],
-  cacheDir: process.env.FEED_READER_VITE_CACHE_DIR,
+  plugins: [react()],
+  // Rust's errors are printed to the same terminal.
+  clearScreen: false,
   // Pre-bundling moves MuPDF's script away from the .wasm file it loads by relative path.
   optimizeDeps: { exclude: ["mupdf"] },
   // MuPDF loads its .wasm with a top-level await.
   build: { target: "es2022" },
   server: {
-    // Development happens from other devices, reached by whatever name or address they use for this machine.
-    host: true,
-    allowedHosts: true,
+    host: deviceHost ?? false,
+    // Tauri expects it here. See `devUrl` in `tauri.conf.json`.
     port: 5180,
     strictPort: true,
+    // Tauri watches its own code, and test reports have nothing to do with the page.
+    watch: { ignored: ["**/src-tauri/**", "**/playwright-report/**", "**/test-results/**"] },
   },
 });

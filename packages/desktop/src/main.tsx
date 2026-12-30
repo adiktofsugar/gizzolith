@@ -5,18 +5,19 @@ import { Container } from "@needle-di/core";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router";
-import "@mantine/core/styles.css";
-import "@mantine/dates/styles.css";
-import "@mantine/notifications/styles.css";
+// The layered versions lose to our own styles in any order, and the order changes when the build splits up the CSS.
+import "@mantine/core/styles.layer.css";
+import "@mantine/dates/styles.layer.css";
+import "@mantine/notifications/styles.layer.css";
 import { DisplayPage } from "./display/DisplayPage.tsx";
 import { PrioritizingPage } from "./prioritizing/PrioritizingPage.tsx";
-import { browserProviders } from "./platform/browser-providers.ts";
+import { tauriProviders } from "./platform/tauri-providers.ts";
 import { AppLayout } from "./ui/AppLayout.tsx";
 import { ServiceContext } from "./ui/hooks.ts";
 import { StartupError } from "./ui/StartupError.tsx";
 
 const container = new Container();
-container.bindAll(...browserProviders);
+container.bindAll(...tauriProviders);
 
 const root = createRoot(document.getElementById("root")!);
 

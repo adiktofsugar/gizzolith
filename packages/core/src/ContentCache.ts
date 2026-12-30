@@ -59,7 +59,6 @@ interface NewFile {
   postDate: number;
 }
 
-// The browser's own hashing is missing when a tablet opens the dev server, since that isn't over HTTPS.
 function nameImage(url: string): ImageFileName {
   const hash = sha256(utf8ToBytes(url));
   return `image-${bytesToHex(hash)}`;

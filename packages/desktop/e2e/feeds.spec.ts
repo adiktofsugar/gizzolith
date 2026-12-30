@@ -1,4 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./app-test.ts";
 import { FIXTURE_ORIGIN } from "./fixture-sites.ts";
 
 async function addFeed(page: Page, address: string): Promise<void> {
@@ -12,7 +13,7 @@ function postTitles(page: Page) {
   return page.getByRole("main").getByRole("listitem").locator("a").filter({ hasText: /roses|Compost|mulch|bread/ });
 }
 
-test("add feeds, refresh, filter, open, and manage a feed", async ({ page, context, request }) => {
+test("add feeds, refresh, filter, open, and manage a feed", async ({ page, expectToOpenLink, request }) => {
   await request.get(`${FIXTURE_ORIGIN}/reset`);
   await page.goto("/posts");
   await expect(page.getByText("Add a feed to get started.")).toBeVisible();
@@ -53,9 +54,8 @@ test("add feeds, refresh, filter, open, and manage a feed", async ({ page, conte
   await test.step("open a post, then its original, then return to the same filtered list", async () => {
     await page.getByRole("link", { name: "Compost basics" }).click();
     await expect(page.getByRole("heading", { name: "Compost basics" })).toBeVisible();
-    const newTab = context.waitForEvent("page");
-    await page.getByRole("link", { name: "View on site" }).click();
-    await expect((await newTab).getByRole("heading")).toHaveText("Compost basics");
+    const original = `${FIXTURE_ORIGIN}/posts/Compost%20basics`;
+    await expectToOpenLink(original, () => page.getByRole("link", { name: "View on site" }).click());
     await page.getByRole("link", { name: "Back to posts" }).click();
     await expect(postTitles(page)).toHaveText(["Winter mulch", "Compost basics", "Pruning roses"]);
   });

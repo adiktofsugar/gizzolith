@@ -1,9 +1,15 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { HEADER_HEIGHT } from "../src/display/header-height.ts";
+import { test } from "./app-test.ts";
 import { FIXTURE_ORIGIN, LIBRARY_PDF, LIBRARY_PDF_PAGES } from "./fixture-sites.ts";
 
 const PDF_PAGE_WIDTH = 612;
 const BELOW_HEADER = HEADER_HEIGHT + 10;
+
+/** Playwright only knows the size of windows it opened itself. */
+function windowHeight(page: Page): Promise<number> {
+  return page.evaluate(() => window.innerHeight);
+}
 
 async function openPost(page: Page, title: string): Promise<void> {
   await page.goto("/posts");
@@ -20,15 +26,14 @@ async function openPost(page: Page, title: string): Promise<void> {
   await expect(page.getByRole("heading", { name: title, level: 1 }).first()).toBeVisible();
 }
 
-test("read a post natively", async ({ page, context }) => {
+test("read a post natively", async ({ page, expectToOpenLink }) => {
   await openPost(page, "Full essay");
   const article = page.getByRole("article");
   await expect(article.getByRole("img", { name: "A leaf" })).toHaveJSProperty("naturalWidth", 40);
   await expect(page).toHaveTitle("Feeds");
 
-  const newTab = context.waitForEvent("page");
-  await article.getByRole("link", { name: "a link" }).click();
-  expect((await newTab).url()).toBe(`${FIXTURE_ORIGIN}/posts/elsewhere`);
+  const openLink = () => article.getByRole("link", { name: "a link" }).click();
+  await expectToOpenLink(`${FIXTURE_ORIGIN}/posts/elsewhere`, openLink);
 });
 
 test("read a footnote without losing the place", async ({ page }) => {
@@ -96,7 +101,7 @@ test("say why a post can't be shown, which its feed's version can replace", asyn
   await expect(problem).toBeVisible();
 });
 
-test("read articles with images, and a PDF, while their site is down", async ({ page, context, request }) => {
+test("read articles with images, and a PDF, while their site is down", async ({ page, expectToOpenImage, request }) => {
   const leaf = page.getByRole("article").getByRole("img", { name: "A leaf" });
   await openPost(page, "Full essay");
   await expect(leaf).toHaveAttribute("src", /^data:image\/svg/);
@@ -112,12 +117,7 @@ test("read articles with images, and a PDF, while their site is down", async ({ 
     const requested = await request.get(`${FIXTURE_ORIGIN}/requested-paths`);
     expect(await requested.json()).not.toContain("/leaf.svg");
     expect(await requested.json()).not.toContain("/posts/full");
-    const newTab = context.waitForEvent("page");
-    await page.getByRole("img", { name: "A dot" }).click();
-    const savedImage = await newTab;
-    await expect(savedImage).toHaveURL(/^blob:/);
-    await expect(savedImage.locator("img")).toHaveJSProperty("naturalWidth", 1);
-    await savedImage.close();
+    await expectToOpenImage(() => page.getByRole("img", { name: "A dot" }).click());
     await openPost(page, "Teaser");
     await expect(page.getByRole("article").first()).toContainText("The rest of the story.");
     await openPost(page, "Paper");
@@ -229,7 +229,7 @@ test("find the PDF settings that are rarely needed under Advanced", async ({ pag
   await page.waitForTimeout(300);
   await page.screenshot({ path: test.info().outputPath("advanced.png") });
   const settings = (await page.getByRole("dialog").boundingBox())!;
-  expect(settings.y + settings.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+  expect(settings.y + settings.height).toBeLessThanOrEqual(await windowHeight(page));
 
   const heightBefore = (await firstPage.boundingBox())!.height;
   await columns.getByText("1", { exact: true }).click();
@@ -297,6 +297,8 @@ test("keep tags and the percentage in view while reading", async ({ page }) => {
   const tags = footer.getByRole("combobox", { name: "Tags" });
   const percent = async () => Number.parseInt(await footer.getByText("% read").innerText());
   await expect(footer).toBeInViewport({ ratio: 1 });
+  // The percentage may be from an earlier test, and shows before there's anything to scroll.
+  await expect(page.getByRole("article").first()).toContainText("Leaves gather");
   await expect.poll(percent).toBeGreaterThan(0);
   const atStart = await percent();
   expect(atStart).toBeLessThan(100);
@@ -321,7 +323,7 @@ test("keep tags and the percentage in view while reading", async ({ page }) => {
   const gap = footerBox.y - (doneBox.y + doneBox.height);
   expect(gap).toBeGreaterThanOrEqual(0);
   expect(gap).toBeLessThan(40);
-  expect(footerBox.y + footerBox.height).toBeLessThan(page.viewportSize()!.height - 50);
+  expect(footerBox.y + footerBox.height).toBeLessThan((await windowHeight(page)) - 50);
   await expect(footer).toHaveAttribute("data-at-end");
   await expect(page.getByRole("link", { name: "Back to posts" })).toBeInViewport();
   await done.hover();

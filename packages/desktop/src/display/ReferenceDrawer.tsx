@@ -2,7 +2,7 @@ import type { Mention, ReferenceTarget } from "@feed-reader/pdf-references";
 import { ActionIcon, Anchor, Button, Group } from "@mantine/core";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import type { ReactNode } from "react";
-import { NewTabOpener } from "../platform/NewTabOpener.ts";
+import { LinkOpener } from "../platform/LinkOpener.ts";
 import { useService } from "../ui/hooks.ts";
 import { ArticleText } from "./ArticleText.tsx";
 import { NoteDrawer } from "./NoteDrawer.tsx";
@@ -32,7 +32,7 @@ export function describeReference({ mention, targetIndex }: OpenReference): stri
 }
 
 function TargetText({ target }: { target: ReferenceTarget }) {
-  const external = useService(NewTabOpener);
+  const external = useService(LinkOpener);
   const parts: ReactNode[] = [];
   let end = 0;
   for (const link of target.links) {

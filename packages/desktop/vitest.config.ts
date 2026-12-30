@@ -9,7 +9,7 @@ export default defineConfig({
         test: {
           name: "node",
           // A simulated browser turns the reader engine's .wasm path into a web address that nothing serves.
-          include: ["dev-server/**/*.test.ts", ...MUPDF_TESTS],
+          include: MUPDF_TESTS,
         },
       },
       {

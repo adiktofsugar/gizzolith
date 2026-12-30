@@ -53,9 +53,9 @@ describe("PrioritizingPage", () => {
   });
 
   it("stays on the post and shows why when saving fails", async () => {
-    setPriority.mockRejectedValue(new Error("The dev server isn't responding"));
+    setPriority.mockRejectedValue(new Error("The disk is full"));
     await user.keyboard("{ArrowUp}");
-    expect((await screen.findByRole("alert")).textContent).toContain("The dev server isn't responding");
+    expect((await screen.findByRole("alert")).textContent).toContain("The disk is full");
     expect(screen.getByRole("heading", { name: "Post 1" })).toBeTruthy();
   });
 });

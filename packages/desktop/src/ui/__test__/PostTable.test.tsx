@@ -145,10 +145,10 @@ describe("PostTable", () => {
   });
 
   it("shows a failure to load in place of the posts, until trying again works", async () => {
-    listPosts.mockRejectedValueOnce(new Error("The dev server isn't responding")).mockResolvedValue([POST]);
+    listPosts.mockRejectedValueOnce(new Error("The disk is full")).mockResolvedValue([POST]);
     renderTable();
     const alert = within(await screen.findByRole("alert"));
-    expect(alert.getByText("The dev server isn't responding")).toBeTruthy();
+    expect(alert.getByText("The disk is full")).toBeTruthy();
     await userEvent.click(alert.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("link", { name: "Hello" })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();

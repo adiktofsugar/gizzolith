@@ -7,21 +7,26 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "wireit",
-    "build": "wireit",
+    "dev": "pnpm --filter @feed-reader/desktop run dev",
+    "dev:android": "pnpm --filter @feed-reader/desktop run dev:android",
+    "package:windows": "pnpm --filter @feed-reader/desktop run package:windows",
+    "package:android": "pnpm --filter @feed-reader/desktop run package:android",
+    "package:linux": "pnpm --filter @feed-reader/desktop run package:linux",
+    "check": "wireit",
+    "check:scripts": "wireit",
     "test": "wireit",
-    "test:e2e": "wireit",
-    "check": "wireit"
+    "test:native": "wireit",
+    "test:e2e": "pnpm --filter @feed-reader/desktop run test:e2e",
+    "test:e2e:android": "pnpm --filter @feed-reader/desktop run test:e2e:android"
   },
   "wireit": {
-    "dev": {
+    "check": {
       "dependencies": [
-        "./packages/desktop:dev"
-      ]
-    },
-    "build": {
-      "dependencies": [
-        "./packages/desktop:build"
+        "./packages/core:check",
+        "./packages/reader-engine:check",
+        "./packages/pdf-references:check",
+        "./packages/desktop:check",
+        "check:scripts"
       ]
     },
     "test": {
@@ -29,25 +34,30 @@
         "./packages/core:test",
         "./packages/reader-engine:test",
         "./packages/pdf-references:test",
-        "./packages/desktop:test"
+        "./packages/desktop:test",
+        "test:native"
       ]
     },
-    "test:e2e": {
+    "test:native": {
       "dependencies": [
-        "./packages/desktop:test:e2e"
+        "./packages/desktop:test:native"
       ]
     },
-    "check": {
-      "dependencies": [
-        "./packages/core:check",
-        "./packages/reader-engine:check",
-        "./packages/pdf-references:check",
-        "./packages/desktop:check"
-      ]
+    "check:scripts": {
+      "command": "tsc -p tsconfig.json",
+      "files": [
+        "scripts/**",
+        "tsconfig.json",
+        "tsconfig.base.json"
+      ],
+      "output": []
     }
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/minimist": "^1.2.5",
     "@types/node": "^26.6.12",
+    "minimist": "^1.2.8",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2",

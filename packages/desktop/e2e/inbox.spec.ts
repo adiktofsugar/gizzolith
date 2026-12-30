@@ -1,4 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./app-test.ts";
 import { FIXTURE_ORIGIN } from "./fixture-sites.ts";
 
 /** Leaves out the two whose content can't be had. */
@@ -78,7 +79,7 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     const row = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Unreliable", exact: true }) });
     await expect(row).toContainText("Failed");
     await row.getByRole("button", { name: "Why it failed: Unreliable" }).click();
-    await expect(page.getByText("other side closed")).toBeVisible();
+    await expect(page.getByText("connection closed")).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("failed.png") });
     await page.keyboard.press("Escape");
     await row.getByRole("button", { name: "Try again: Unreliable" }).click();

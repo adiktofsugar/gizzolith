@@ -6,7 +6,7 @@ import { IconPointerSearch } from "@tabler/icons-react";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { observer } from "mobx-react-lite";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { NewTabOpener } from "../platform/NewTabOpener.ts";
+import { LinkOpener } from "../platform/LinkOpener.ts";
 import { useService } from "../ui/hooks.ts";
 import { PageCanvas, placeOnImage } from "./PageCanvas.tsx";
 import classes from "./PdfArticle.module.css";
@@ -95,7 +95,7 @@ interface PageLinksProps {
 
 /** The page is only a picture, so what can be tapped on it needs buttons on top. */
 const PageLinks = observer(function PageLinks({ reader, pageIndex, image, onOpen }: PageLinksProps) {
-  const external = useService(NewTabOpener);
+  const external = useService(LinkOpener);
   const webLinks = reader.webLinksOn(pageIndex).flatMap(({ url, boxes }) =>
     boxes.map((box) => (
       <UnstyledButton

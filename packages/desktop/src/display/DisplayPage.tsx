@@ -4,7 +4,7 @@ import { IconArrowUpRight, IconDots, IconRotate } from "@tabler/icons-react";
 import { observer } from "mobx-react-lite";
 import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { NewTabOpener } from "../platform/NewTabOpener.ts";
+import { LinkOpener } from "../platform/LinkOpener.ts";
 import { DoneButton } from "../ui/DoneButton.tsx";
 import { ErrorAlert } from "../ui/ErrorAlert.tsx";
 import { useService } from "../ui/hooks.ts";
@@ -26,7 +26,7 @@ const PdfArticle = lazy(async () => {
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
 
 function PostHeading({ post, store }: { post: PostDetails; store: DisplayStore }) {
-  const external = useService(NewTabOpener);
+  const external = useService(LinkOpener);
   const { url } = post;
   return (
     <div>

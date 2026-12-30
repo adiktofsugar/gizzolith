@@ -5,6 +5,7 @@ import { IconPencil } from "@tabler/icons-react";
 import { observer } from "mobx-react-lite";
 import { type FormEvent, useState } from "react";
 import { useNavigate, useParams } from "react-router";
+import { LinkOpener } from "../platform/LinkOpener.ts";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { PostTable } from "./PostTable.tsx";
 import { useService } from "./hooks.ts";
@@ -64,6 +65,7 @@ const FeedName = observer(function FeedName({ feed }: { feed: Feed }) {
 
 export const FeedPage = observer(function FeedPage() {
   const store = useService(FeedStore);
+  const external = useService(LinkOpener);
   const navigate = useNavigate();
   const feedId = Number(useParams().feedId);
   const feed = store.allFeeds.find((candidate) => candidate.id === feedId);
@@ -116,7 +118,15 @@ export const FeedPage = observer(function FeedPage() {
       <Group justify="space-between" align="flex-start">
         <div>
           <FeedName key={feed.id} feed={feed} />
-          <Anchor href={pageAddress} target="_blank" rel="noreferrer" size="sm" c="dimmed">
+          <Anchor
+            href={pageAddress}
+            size="sm"
+            c="dimmed"
+            onClick={(event) => {
+              event.preventDefault();
+              external.open(pageAddress);
+            }}
+          >
             {pageAddress}
           </Anchor>
         </div>

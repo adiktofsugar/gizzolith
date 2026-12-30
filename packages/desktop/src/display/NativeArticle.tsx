@@ -1,5 +1,5 @@
 import { type MouseEvent, useMemo, useRef, useState } from "react";
-import { NewTabOpener } from "../platform/NewTabOpener.ts";
+import { LinkOpener } from "../platform/LinkOpener.ts";
 import { useService } from "../ui/hooks.ts";
 import { ArticleText } from "./ArticleText.tsx";
 import { NoteDrawer } from "./NoteDrawer.tsx";
@@ -14,7 +14,7 @@ interface NativeArticleProps {
 }
 
 export function NativeArticle({ html, onRead }: NativeArticleProps) {
-  const external = useService(NewTabOpener);
+  const external = useService(LinkOpener);
   const articleRef = useRef<HTMLElement>(null);
   useReadingProgress(articleRef, measureScrolledPast, onRead);
   // Kept after closing, so the text doesn't vanish while the drawer slides away.

@@ -149,9 +149,9 @@ describe("StoragePage", () => {
   });
 
   it("shows a failure to load", async () => {
-    measureUsage.mockRejectedValue(new Error("The dev server isn't responding"));
+    measureUsage.mockRejectedValue(new Error("The disk is full"));
     renderPage();
-    expect((await screen.findByRole("alert")).textContent).toContain("The dev server isn't responding");
+    expect((await screen.findByRole("alert")).textContent).toContain("The disk is full");
   });
 
   it("shows that old files couldn't be removed, until trying again works", async () => {

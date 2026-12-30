@@ -11,7 +11,6 @@ Decide which of these matter:
 - `DisplayStore` could move to core, now that it doesn't depend on the browser.
 - In articles, footnotes and citations only work when the page links them. A plain "[12]" with a list of references at the end can't be tapped.
 - xkcd's hover text can't be read on a tablet.
-- The first load is slow. The dev server sends the whole icon library for three icons, and nothing is compressed.
 - On the tablet, the page can scroll past its end, which throws off tap positions. Not reproduced in an emulated tablet.
 - links to feeds we've subscribed to can be rewritten to go to our version?
 
@@ -32,7 +31,6 @@ In PDFs:
 - A web address split between lines isn't a link when it's unclear whether the next line belongs to it.
 - Footnotes that only our own matcher finds are cut off where they continue in another column or on the next page.
 - References are found again each time a PDF is opened, which takes a second or two on a desktop computer. The result is plain JSON, so it could be saved. Time and memory haven't been checked on the tablet.
-- The production build includes Zotero's worker and its models, but finding references has only been tried with the dev server.
 - Pages are always black on white, even in dark mode.
 
 ## Open posts where reading stopped

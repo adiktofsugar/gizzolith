@@ -1,0 +1,22 @@
+[package]
+name = "backend"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono = "0.4"
+hex = "0.4"
+# Without a TLS provider of its own, since the usual one needs extra assemblers to build for Windows.
+reqwest = { version = "0.13", default-features = false, features = ["brotli", "charset", "deflate", "gzip", "http2", "rustls-no-provider"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+thiserror = "2"
+webpki-root-certs = "1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }

@@ -5,14 +5,21 @@
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "dev": "wireit",
-    "build": "wireit",
+    "dev": "tauri dev",
+    "dev:android": "tauri android dev",
+    "package:windows": "tauri build --bundles nsis --runner cargo-xwin --target x86_64-pc-windows-msvc",
+    "package:android": "tauri android build --apk --target aarch64",
+    "package:linux": "NO_STRIP=1 tauri build --bundles appimage",
+    "dev:frontend": "wireit",
+    "build:frontend": "wireit",
     "check": "wireit",
     "test": "wireit",
-    "test:e2e": "wireit"
+    "test:native": "wireit",
+    "test:e2e": "tauri build --debug --no-bundle --runner cargo-xwin --target x86_64-pc-windows-msvc --config src-tauri/tauri.e2e.conf.json && playwright test --project=windows",
+    "test:e2e:android": "tauri android build --debug --apk --target x86_64 && playwright test --project=android"
   },
   "wireit": {
-    "dev": {
+    "dev:frontend": {
       "command": "vite",
       "service": true,
       "dependencies": [
@@ -20,11 +27,10 @@
         "../pdf-references:build"
       ]
     },
-    "build": {
+    "build:frontend": {
       "command": "vite build",
       "files": [
         "src/**",
-        "dev-server/**",
         "../core/src/**",
         "../reader-engine/src/**",
         "../pdf-references/src/**",
@@ -43,7 +49,6 @@
       "command": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
       "files": [
         "src/**",
-        "dev-server/**",
         "../core/src/**",
         "../reader-engine/src/**",
         "../pdf-references/src/**",
@@ -64,7 +69,6 @@
       "command": "vitest run",
       "files": [
         "src/**",
-        "dev-server/**",
         "../core/src/**",
         "../reader-engine/src/**",
         "../pdf-references/src/**",
@@ -78,12 +82,14 @@
         "../pdf-references:build"
       ]
     },
-    "test:e2e": {
-      "command": "playwright test",
-      "dependencies": [
-        "../reader-engine:build",
-        "../pdf-references:build"
-      ]
+    "test:native": {
+      "command": "cargo test --manifest-path src-tauri/Cargo.toml --package backend",
+      "files": [
+        "src-tauri/backend/**",
+        "src-tauri/Cargo.toml",
+        "src-tauri/Cargo.lock"
+      ],
+      "output": []
     }
   },
   "devDependencies": {
@@ -107,7 +113,6 @@
     "@feed-reader/pdf-references": "workspace:*",
     "@feed-reader/reader-engine": "workspace:*",
     "@fontsource/noto-serif": "^6.0.1",
-    "@hono/node-server": "^2.2.0",
     "@mantine/core": "^9.9.2",
     "@mantine/dates": "^9.9.2",
     "@mantine/hooks": "^9.9.2",
@@ -115,18 +120,20 @@
     "@needle-di/core": "^1.2.1",
     "@tabler/icons-react": "^3.62.0",
     "@tanstack/react-virtual": "^3.15.5",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-fs": "^2.8.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
     "dayjs": "^1.11.23",
     "defuddle": "0.19.13",
     "dompurify": "^3.5.2",
-    "env-paths": "^4.0.0",
-    "hono": "^5.0.6",
+    "js-base64": "^3.9.11",
     "mobx": "^7.1.9",
     "mobx-react-lite": "^5.1.4",
     "pretty-bytes": "^7.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.5",
-    "undici": "^7.30.5",
     "zod": "^4.6.7"
   }
 }
