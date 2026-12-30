@@ -5,7 +5,9 @@ import {
   FeedStore,
   InboxStore,
   type Library,
-  PriorityCleanupStore,
+  PostEditor,
+  PostListStore,
+  PostListStoreFactory,
   StorageStore,
 } from "@feed-reader/core";
 import type { Token } from "@needle-di/core";
@@ -27,25 +29,26 @@ describe("StoragePage", () => {
   const deleteAllFeedContent = vi.fn();
   const forgetValidators = vi.fn();
   const clearLastPrioritized = vi.fn();
-  const loadPriorities = vi.fn();
+  const listPosts = vi.fn();
   const clearPriorities = vi.fn();
   let inbox: object;
 
   beforeEach(() => {
     vi.resetAllMocks();
     measureUsage.mockResolvedValue(USAGE);
+    listPosts.mockResolvedValue([]);
     inbox = { isLoaded: true, lastPrioritizedAt: Date.now(), load: vi.fn(), loadIfNewDay: vi.fn(), clearLastPrioritized };
   });
 
   function renderPage(): void {
     const contents = { measureUsage, deleteAllSiteContent, deleteAllFeedContent } as unknown as ContentCache;
-    const listed = { id: 1, feedId: 7, title: "Hello", feedTitle: "Alpha", priority: "high" };
     const services = new Map<Token<unknown>, unknown>([
       [FeedStore, { revision: 0 }],
       [ContentQueue, { finishedCount: 0 }],
       [StorageStore, new StorageStore(contents, { forgetValidators } as unknown as Library)],
       [InboxStore, inbox],
-      [PriorityCleanupStore, { isLoaded: true, posts: [listed], total: 3, load: loadPriorities, clear: clearPriorities }],
+      [PostEditor, { clearPriorities }],
+      [PostListStoreFactory, { create: () => new PostListStore({ listPosts } as unknown as Library) }],
     ]);
     render(
       <MockServiceProvider services={services}>
@@ -108,19 +111,36 @@ describe("StoragePage", () => {
     expect(section.getByRole("button", { name: "Clear last prioritized" })).toHaveProperty("disabled", true);
   });
 
-  it("lists the priorities to clear, from the past week unless another time is chosen", async () => {
-    const user = userEvent.setup();
-    renderPage();
-    const priorities = within(await screen.findByRole("region", { name: "Priorities" }));
-    expect(loadPriorities).toHaveBeenLastCalledWith("week");
-    expect(priorities.getByRole("link", { name: "Hello" })).toBeTruthy();
-    expect(priorities.getByText("And 2 more")).toBeTruthy();
+  function samplePost(id: number, title: string) {
+    return { id, feedId: 7, title, feedTitle: `Feed of ${title}`, priority: "high" };
+  }
 
-    await user.click(priorities.getByRole("combobox", { name: "Prioritized in the" }));
-    await user.click(await screen.findByRole("option", { name: "All time" }));
-    expect(loadPriorities).toHaveBeenLastCalledWith("all");
-    await user.click(await priorities.findByRole("button", { name: "Clear 3 priorities" }));
-    expect(clearPriorities).toHaveBeenCalledOnce();
+  it("clears the priority of posts selected by their row or checkbox", async () => {
+    const user = userEvent.setup();
+    listPosts.mockResolvedValue([samplePost(1, "One"), samplePost(2, "Two"), samplePost(3, "Three")]);
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Clear priority" })).toHaveProperty("disabled", true);
+    await user.click(screen.getByText("Feed of One"));
+    await user.click(screen.getByRole("checkbox", { name: "Select: Two" }));
+    await user.click(screen.getByText("Feed of Three"));
+    await user.click(screen.getByText("Feed of Three"));
+    await user.click(screen.getByRole("button", { name: "Clear priority of 2 posts" }));
+    expect(clearPriorities).toHaveBeenCalledExactlyOnceWith([1, 2]);
+  });
+
+  it("selects every listed post at once, and none after choosing other dates", async () => {
+    const user = userEvent.setup();
+    listPosts.mockResolvedValue([samplePost(1, "One"), samplePost(2, "Two")]);
+    renderPage();
+    await user.click(await screen.findByRole("checkbox", { name: "Select all" }));
+    expect(screen.getByRole("button", { name: "Clear priority of 2 posts" })).toBeTruthy();
+    const { prioritizedSince } = listPosts.mock.lastCall![0];
+    expect(Math.round((Date.now() - prioritizedSince) / (24 * 60 * 60 * 1000))).toBe(7);
+
+    await user.click(screen.getByRole("button", { name: "Prioritized: Last 7 days" }));
+    await user.click(await screen.findByRole("button", { name: "All time" }));
+    expect(listPosts).toHaveBeenLastCalledWith({ prioritizedSince: 0 }, 101);
+    expect(screen.getByRole("button", { name: "Clear priority" })).toHaveProperty("disabled", true);
   });
 
   it("reports a failure to load", async () => {

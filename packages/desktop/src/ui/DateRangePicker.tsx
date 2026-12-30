@@ -1,12 +1,10 @@
-import { type InboxRange, InboxStore } from "@feed-reader/core";
+import type { DateRange } from "@feed-reader/core";
 import { Button, Group, Popover, Stack } from "@mantine/core";
 import { DatePicker, type DatesRangeValue, type DateStringValue } from "@mantine/dates";
 import { IconCalendar } from "@tabler/icons-react";
-import { observer } from "mobx-react-lite";
 import { useState } from "react";
-import { useReportedAction, useService } from "./hooks.ts";
 
-const PRESETS: { name: string; range: InboxRange }[] = [
+const PRESETS: { name: string; range: DateRange }[] = [
   { name: "Last 7 days", range: { kind: "last", days: 7 } },
   { name: "Last 30 days", range: { kind: "last", days: 30 } },
   { name: "Last year", range: { kind: "last", days: 365 } },
@@ -15,7 +13,7 @@ const PRESETS: { name: string; range: InboxRange }[] = [
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
-function describeRange(range: InboxRange): string {
+function describeRange(range: DateRange): string {
   if (range.kind === "all") return "All time";
   if (range.kind === "last") return range.days === 365 ? "Last year" : `Last ${range.days} days`;
   // Without a time, dates would be read as UTC and could show as the day before.
@@ -24,26 +22,30 @@ function describeRange(range: InboxRange): string {
 
 type DraftDates = DatesRangeValue<DateStringValue>;
 
-function findDates(range: InboxRange): DraftDates {
+function findDates(range: DateRange): DraftDates {
   return range.kind === "dates" ? [range.from, range.to] : [null, null];
 }
 
-/** Chooses which posts are in the inbox by when they were published. */
-export const InboxRangePicker = observer(function InboxRangePicker() {
-  const inbox = useService(InboxStore);
+interface DateRangePickerProps {
+  /** What the dates are of, for screen readers. */
+  name: string;
+  range: DateRange;
+  onChange: (range: DateRange) => void;
+}
+
+export function DateRangePicker({ name, range: currentRange, onChange }: DateRangePickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [dates, setDates] = useState<DraftDates>([null, null]);
-  const change = useReportedAction((range: InboxRange) => inbox.setRange(range));
-  const current = describeRange(inbox.range);
+  const current = describeRange(currentRange);
 
   function toggle(): void {
-    setDates(findDates(inbox.range));
+    setDates(findDates(currentRange));
     setIsOpen(!isOpen);
   }
 
-  function choose(range: InboxRange): void {
+  function choose(range: DateRange): void {
     setIsOpen(false);
-    change.run(range);
+    onChange(range);
   }
 
   function chooseDates(next: DraftDates): void {
@@ -59,7 +61,7 @@ export const InboxRangePicker = observer(function InboxRangePicker() {
           variant="default"
           size="xs"
           leftSection={<IconCalendar size={14} />}
-          aria-label={`Inbox dates: ${current}`}
+          aria-label={`${name}: ${current}`}
           onClick={toggle}
         >
           {current}
@@ -68,16 +70,16 @@ export const InboxRangePicker = observer(function InboxRangePicker() {
       <Popover.Dropdown>
         <Group align="flex-start">
           <Stack gap={4}>
-            {PRESETS.map(({ name, range }) => (
+            {PRESETS.map(({ name: presetName, range }) => (
               <Button
-                key={name}
-                variant={name === current ? "light" : "subtle"}
+                key={presetName}
+                variant={presetName === current ? "light" : "subtle"}
                 size="xs"
                 justify="flex-start"
-                aria-pressed={name === current}
+                aria-pressed={presetName === current}
                 onClick={() => choose(range)}
               >
-                {name}
+                {presetName}
               </Button>
             ))}
           </Stack>
@@ -86,4 +88,4 @@ export const InboxRangePicker = observer(function InboxRangePicker() {
       </Popover.Dropdown>
     </Popover>
   );
-});
+}

@@ -1,33 +1,90 @@
-import { FeedStore, PriorityCleanupStore, type PriorityRange } from "@feed-reader/core";
-import { Anchor, Button, Group, ScrollArea, Select, Stack, Text, Title } from "@mantine/core";
+import {
+  type DateRange,
+  FeedStore,
+  findTimeSpan,
+  LAST_WEEK,
+  type Post,
+  PostEditor,
+  type PostFilter,
+  PostListStoreFactory,
+} from "@feed-reader/core";
+import { Anchor, Button, Checkbox, Group, ScrollArea, Stack, Text, Title } from "@mantine/core";
 import { observer } from "mobx-react-lite";
-import { useEffect, useState } from "react";
+import { type MouseEvent, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { PRIORITY_NAMES } from "../prioritizing/priority-names.ts";
-import classes from "../ui/PostTable.module.css";
+import { DateRangePicker } from "../ui/DateRangePicker.tsx";
 import { useReportedAction, useService } from "../ui/hooks.ts";
+import { describePostCount } from "../ui/post-count-text.ts";
+import classes from "./PriorityCleanup.module.css";
 
-const RANGES: { value: PriorityRange; label: string }[] = [
-  { value: "day", label: "Past day" },
-  { value: "week", label: "Past week" },
-  { value: "month", label: "Past month" },
-  { value: "all", label: "All time" },
-];
+interface PriorityRowProps {
+  post: Post;
+  isSelected: boolean;
+  onToggle: () => void;
+}
+
+function PriorityRow({ post, isSelected, onToggle }: PriorityRowProps) {
+  function toggleFromRow(event: MouseEvent): void {
+    const isOnControl = (event.target as Element).closest("a, input") !== null;
+    if (!isOnControl) onToggle();
+  }
+
+  return (
+    <li className={classes.row} data-selected={isSelected || undefined} onClick={toggleFromRow}>
+      <Group wrap="nowrap">
+        <Checkbox size="xs" aria-label={`Select: ${post.title}`} checked={isSelected} onChange={onToggle} />
+        <div style={{ flex: 1 }}>
+          <Anchor component={Link} to={`/display/${post.feedId}/${post.id}`} state={{ listAddress: "/storage" }}>
+            {post.title}
+          </Anchor>
+          <Text size="sm" c="dimmed">
+            {post.feedTitle}
+          </Text>
+        </div>
+        {post.priority && <Text size="sm">{PRIORITY_NAMES[post.priority]}</Text>}
+      </Group>
+    </li>
+  );
+}
 
 export const PriorityCleanup = observer(function PriorityCleanup() {
-  const store = useService(PriorityCleanupStore);
+  const stores = useService(PostListStoreFactory);
+  const editor = useService(PostEditor);
   const { revision } = useService(FeedStore);
-  const [range, setRange] = useState<PriorityRange>("week");
-  const load = useReportedAction((next: PriorityRange) => store.load(next));
-  const clear = useReportedAction(() => store.clear());
+  const [store] = useState(() => stores.create());
+  const [range, setRange] = useState<DateRange>(LAST_WEEK);
+  const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
+  const filter = useMemo((): PostFilter => {
+    const { since = 0, before } = findTimeSpan(range, Date.now());
+    return { prioritizedSince: since, prioritizedBefore: before };
+  }, [range]);
+  const { run: show } = useReportedAction((next: PostFilter) => store.show(next));
+  const showMore = useReportedAction(() => store.showMore());
+  const clear = useReportedAction((postIds: number[]) => editor.clearPriorities(postIds));
 
   useEffect(() => {
-    load.run(range);
-    // `load` is a new object each render.
-  }, [range, revision]);
+    show(filter);
+    // `show` is a new function each render.
+  }, [filter, revision]);
 
-  const { posts, total } = store;
-  const unlistedCount = total - posts.length;
+  const { posts, isLoaded, hasMore } = store;
+  const postIds = posts.map((post) => post.id);
+  // A post that's no longer listed mustn't be changed without being seen.
+  const selectedIds = postIds.filter((postId) => selected.has(postId));
+  const isAllSelected = selectedIds.length === posts.length;
+
+  function toggle(postId: number): void {
+    const next = new Set(selected);
+    if (!next.delete(postId)) next.add(postId);
+    setSelected(next);
+  }
+
+  function changeRange(next: DateRange): void {
+    setSelected(new Set());
+    setRange(next);
+  }
+
   return (
     <Stack component="section" aria-label="Priorities" gap="xs">
       <Title order={4}>Priorities</Title>
@@ -35,48 +92,51 @@ export const PriorityCleanup = observer(function PriorityCleanup() {
         Clearing a post's priority moves it from your reading list back to your inbox, unless you're done with it. This
         can't be undone.
       </Text>
-      <Select
-        label="Prioritized in the"
-        data={RANGES}
-        value={range}
-        allowDeselect={false}
-        onChange={(next) => next && setRange(next)}
-        maw="12rem"
-      />
-      {store.isLoaded && total === 0 && <Text c="dimmed">You didn't prioritize any posts in this time.</Text>}
-      {total > 0 && (
-        <ScrollArea.Autosize mah="20rem" type="auto">
-          <ul className={classes.list} aria-label="Priorities to clear">
-            {posts.map((post) => (
-              <li key={post.id} className={classes.row}>
-                <Group justify="space-between" wrap="nowrap" pr="md">
-                  <div>
-                    <Anchor component={Link} to={`/display/${post.feedId}/${post.id}`} state={{ listAddress: "/storage" }}>
-                      {post.title}
-                    </Anchor>
-                    <Text size="sm" c="dimmed">
-                      {post.feedTitle}
-                    </Text>
-                  </div>
-                  {post.priority && <Text size="sm">{PRIORITY_NAMES[post.priority]}</Text>}
-                </Group>
-              </li>
-            ))}
-          </ul>
-          {unlistedCount > 0 && <Text c="dimmed">And {unlistedCount.toLocaleString()} more</Text>}
-        </ScrollArea.Autosize>
-      )}
-      <Group>
-        <Button
-          variant="default"
-          // While another range loads, the list doesn't match the one that's chosen.
-          disabled={total === 0 || load.isRunning}
-          loading={clear.isRunning}
-          onClick={() => clear.run()}
-        >
-          {total === 1 ? "Clear 1 priority" : `Clear ${total.toLocaleString()} priorities`}
-        </Button>
+      <Group gap="xs">
+        <Text size="sm">Prioritized</Text>
+        <DateRangePicker name="Prioritized" range={range} onChange={changeRange} />
       </Group>
+      {isLoaded && posts.length === 0 && <Text c="dimmed">You didn't prioritize any posts on these dates.</Text>}
+      {posts.length > 0 && (
+        <>
+          <Checkbox
+            size="xs"
+            className={classes.selectAll}
+            label={selectedIds.length === 0 ? "Select all" : `${selectedIds.length} selected`}
+            aria-label="Select all"
+            checked={isAllSelected}
+            indeterminate={selectedIds.length > 0 && !isAllSelected}
+            onChange={() => setSelected(new Set(isAllSelected ? [] : postIds))}
+          />
+          <ScrollArea.Autosize mah="20rem" type="auto">
+            <ul className={classes.list} aria-label="Prioritized posts">
+              {posts.map((post) => (
+                <PriorityRow
+                  key={post.id}
+                  post={post}
+                  isSelected={selected.has(post.id)}
+                  onToggle={() => toggle(post.id)}
+                />
+              ))}
+            </ul>
+            {hasMore && (
+              <Button variant="subtle" size="xs" loading={showMore.isRunning} onClick={() => showMore.run()}>
+                Show more
+              </Button>
+            )}
+          </ScrollArea.Autosize>
+          <Group>
+            <Button
+              variant="default"
+              disabled={selectedIds.length === 0}
+              loading={clear.isRunning}
+              onClick={() => clear.run(selectedIds)}
+            >
+              {selectedIds.length === 0 ? "Clear priority" : `Clear priority of ${describePostCount(selectedIds.length)}`}
+            </Button>
+          </Group>
+        </>
+      )}
     </Stack>
   );
 });

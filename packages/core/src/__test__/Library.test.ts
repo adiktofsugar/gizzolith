@@ -140,7 +140,7 @@ describe("Library", () => {
     expect(await titles({ since, before })).toEqual(["100% real"]);
   });
 
-  it("clears priorities by when they were chosen, leaving those of removed feeds", async () => {
+  it("finds priorities by when they were chosen, and clears only those asked for", async () => {
     const [oldId, freshId, realId] = [await findPostId("Old news"), await findPostId("Fresh news"), await findPostId("100% real")];
     await library.setPriority(oldId, "high");
     clock.time += 1000;
@@ -149,7 +149,8 @@ describe("Library", () => {
     await library.removeFeed(beta.id);
 
     expect(await titles({ prioritizedSince: clock.time })).toEqual(["Fresh news"]);
-    await library.clearPrioritiesSince(clock.time);
+    expect(await titles({ prioritizedBefore: clock.time })).toEqual(["Old news"]);
+    await library.clearPriorities([freshId]);
     await library.restoreFeed(beta.id);
     expect(await titles({ priority: "high" })).toEqual(["100% real", "Old news"]);
   });

@@ -82,6 +82,7 @@ export interface PostFilter {
   unprioritized?: boolean;
   /** Matches by when a post was prioritized, rather than when it was published. */
   prioritizedSince?: number;
+  prioritizedBefore?: number;
   since?: number;
   before?: number;
   /** Leaves out posts marked as done. */
@@ -155,7 +156,7 @@ function hasContentStatus(status: ContentStatus): SQL {
 }
 
 function matchesFilter(filter: PostFilter): SQL | undefined {
-  const { text = "", feedId, priority, tag, unprioritized, prioritizedSince } = filter;
+  const { text = "", feedId, priority, tag, unprioritized, prioritizedSince, prioritizedBefore } = filter;
   const { since, before, unfinished, contentStatus, opened } = filter;
   const words = text.split(/\s+/).filter(Boolean);
   // `and` leaves out conditions that are undefined.
@@ -166,6 +167,7 @@ function matchesFilter(filter: PostFilter): SQL | undefined {
     tag === undefined ? undefined : hasTag(tag),
     unprioritized ? isNull(postPriority.postId) : undefined,
     prioritizedSince === undefined ? undefined : gte(postPriority.prioritizedAt, prioritizedSince),
+    prioritizedBefore === undefined ? undefined : lt(postPriority.prioritizedAt, prioritizedBefore),
     unfinished ? isNull(postDone.postId) : undefined,
     contentStatus && hasContentStatus(contentStatus),
     since === undefined ? undefined : gte(post.sortAt, since),
@@ -366,17 +368,6 @@ export class Library {
 
   async clearPriorities(postIds: number[]): Promise<void> {
     await this.database.orm.delete(postPriority).where(inArray(postPriority.postId, postIds));
-  }
-
-  /** Clears the posts that the `prioritizedSince` filter matches. */
-  async clearPrioritiesSince(time: number): Promise<void> {
-    const matching = this.database.orm
-      .select({ id: post.id })
-      .from(post)
-      .innerJoin(feed, eq(feed.id, post.feedId))
-      .innerJoin(postPriority, eq(postPriority.postId, post.id))
-      .where(matchesFilter({ prioritizedSince: time }));
-    await this.database.orm.delete(postPriority).where(inArray(postPriority.postId, matching));
   }
 
   /** When the last batch was finished. Null if none was, or since that was cleared. */

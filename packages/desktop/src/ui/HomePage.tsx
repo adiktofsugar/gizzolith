@@ -1,8 +1,8 @@
-import { FeedStore, InboxStore, PrioritizingStore } from "@feed-reader/core";
+import { type DateRange, FeedStore, InboxStore, PrioritizingStore } from "@feed-reader/core";
 import { Anchor, Button, Group, Loader, Stack, Text, Title } from "@mantine/core";
 import { observer } from "mobx-react-lite";
 import { Link, useNavigate } from "react-router";
-import { InboxRangePicker } from "./InboxRangePicker.tsx";
+import { DateRangePicker } from "./DateRangePicker.tsx";
 import { ReadingList } from "./ReadingList.tsx";
 import { useReportedAction, useService } from "./hooks.ts";
 import { describePostCount } from "./post-count-text.ts";
@@ -77,6 +77,7 @@ const InboxPrompt = observer(function InboxPrompt() {
 export const HomePage = observer(function HomePage() {
   const feeds = useService(FeedStore);
   const inbox = useInbox();
+  const changeRange = useReportedAction((range: DateRange) => inbox.setRange(range));
 
   if (feeds.feeds.length === 0) {
     return (
@@ -91,7 +92,7 @@ export const HomePage = observer(function HomePage() {
       <Stack component="section" aria-label="Inbox">
         <Group justify="space-between">
           <Title order={2}>Inbox</Title>
-          <InboxRangePicker />
+          <DateRangePicker name="Inbox dates" range={inbox.range} onChange={changeRange.run} />
         </Group>
         <InboxPrompt />
       </Stack>

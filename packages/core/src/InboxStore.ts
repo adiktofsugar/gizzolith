@@ -1,7 +1,7 @@
 import { inject, injectable } from "@needle-di/core";
 import { computed, observable, observableRef, runInAction } from "mobx";
 import { Clock } from "./Clock.ts";
-import { DEFAULT_INBOX_RANGE, type InboxRange, rangeToFilter } from "./inbox-range.ts";
+import { type DateRange, findTimeSpan, LAST_WEEK } from "./date-range.ts";
 import { Library, type Post, type PostFilter } from "./Library.ts";
 
 const WAITING: PostFilter = { unprioritized: true, unfinished: true };
@@ -13,8 +13,8 @@ const BATCH_SIZE = 10;
  */
 @injectable()
 export class InboxStore {
-  /** Only kept until the app is reloaded, so an unusual range can't hide new posts for long. */
-  @observableRef accessor range: InboxRange = DEFAULT_INBOX_RANGE;
+  /** By when posts were published. Only kept until the app is reloaded, so an unusual range can't hide new posts for long. */
+  @observableRef accessor range: DateRange = LAST_WEEK;
   @observable accessor waitingCount = 0;
   /** Posts that will be waiting once their content is ready. */
   @observable accessor pendingCount = 0;
@@ -67,7 +67,7 @@ export class InboxStore {
     if (this.startOfToday() !== this.loadedDay) await this.load();
   }
 
-  async setRange(range: InboxRange): Promise<void> {
+  async setRange(range: DateRange): Promise<void> {
     runInAction(() => (this.range = range));
     await this.load();
   }
@@ -83,7 +83,7 @@ export class InboxStore {
   }
 
   private createFilter(): PostFilter {
-    return { ...WAITING, ...rangeToFilter(this.range, this.clock.now()) };
+    return { ...WAITING, ...findTimeSpan(this.range, this.clock.now()) };
   }
 
   private startOfToday(): number {

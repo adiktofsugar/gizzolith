@@ -138,26 +138,29 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await expect(page.getByRole("region", { name: "Mediocre" }).getByRole("listitem")).toHaveCount(ESSAY_COUNT - 2);
   });
 
-  await test.step("select posts and clear their priority", async () => {
-    const mediocre = page.getByRole("region", { name: "Mediocre" }).getByRole("listitem");
-    await low.getByText("Essays").locator("..").click({ position: { x: 300, y: 5 } });
-    await mediocre.first().getByRole("checkbox").click();
-    await expect(page.getByText("2 selected")).toHaveCount(2);
+  await test.step("clear one priority from the reading list", async () => {
     await low.getByRole("button", { name: /^Raise priority/ }).hover();
     await expect(page.getByRole("tooltip", { name: "Raise priority" })).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath("selected.png"), fullPage: true });
-    await page.getByRole("button", { name: "Clear priority", exact: true }).first().click();
-    await expect(page.getByText("2 posts to prioritize")).toBeVisible();
-    await expect(mediocre).toHaveCount(ESSAY_COUNT - 3);
+    await low.getByRole("button", { name: /^Clear priority/ }).click();
+    await expect(page.getByText("1 post to prioritize")).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath("reading-list.png"), fullPage: true });
   });
 
-  await test.step("clear the rest of the week's priorities from storage", async () => {
+  await test.step("select the rest in storage and clear their priority", async () => {
     await page.getByRole("link", { name: "Storage" }).click();
-    const listed = page.getByRole("list", { name: "Priorities to clear" }).getByRole("listitem");
-    await expect(listed).toHaveCount(ESSAY_COUNT - 2);
+    const listed = page.getByRole("list", { name: "Prioritized posts" }).getByRole("listitem");
+    await expect(listed).toHaveCount(ESSAY_COUNT - 1);
+    await listed.first().click();
+    await expect(page.getByText("1 selected")).toBeVisible();
+    await page.getByRole("button", { name: "Prioritized: Last 7 days" }).click();
+    await expect(page.getByRole("button", { name: "Last 30 days" })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("storage.png"), fullPage: true });
-    await page.getByRole("button", { name: `Clear ${ESSAY_COUNT - 2} priorities` }).click();
-    await expect(page.getByText("You didn't prioritize any posts in this time.")).toBeVisible();
+    await page.getByRole("button", { name: "Last 30 days" }).click();
+    await expect(page.getByRole("button", { name: "Prioritized: Last 30 days" })).toBeVisible();
+    await expect(page.getByText("1 selected")).toBeHidden();
+    await page.getByRole("checkbox", { name: "Select all" }).click();
+    await page.getByRole("button", { name: `Clear priority of ${ESSAY_COUNT - 1} posts` }).click();
+    await expect(page.getByText("You didn't prioritize any posts on these dates.")).toBeVisible();
     await page.getByRole("link", { name: "Home" }).click();
     await expect(page.getByText(`${ESSAY_COUNT - 1} posts to prioritize`)).toBeVisible();
   });
