@@ -105,6 +105,11 @@ export const LIBRARY_MIGRATIONS: Migrations = [
     )`,
   ],
   [`ALTER TABLE post_content ADD COLUMN has_images INTEGER NOT NULL DEFAULT 0`],
+  [
+    `ALTER TABLE post_progress ADD COLUMN last_percent REAL NOT NULL DEFAULT 0`,
+    // The furthest point is the best guess at where reading stopped.
+    `UPDATE post_progress SET last_percent = percent`,
+  ],
 ];
 
 export const CACHE_MIGRATIONS: Migrations = [

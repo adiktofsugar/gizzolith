@@ -1,6 +1,7 @@
-import type { ContentState, DisplayStore } from "@feed-reader/core";
+import { type ContentState, DisplayStore } from "@feed-reader/core";
 import { Alert, Button, Group, Loader, Stack, Text } from "@mantine/core";
 import { observer } from "mobx-react-lite";
+import { useService } from "../ui/hooks.ts";
 
 const PROGRESS_DETAILS: Record<Exclude<ContentState["status"], "failed">, string> = {
   pending: "Waiting to get this post's content",
@@ -10,7 +11,8 @@ const PROGRESS_DETAILS: Record<Exclude<ContentState["status"], "failed">, string
 };
 
 /** Stands in for a post that can't be read yet. */
-export const ContentProgress = observer(function ContentProgress({ store }: { store: DisplayStore }) {
+export const ContentProgress = observer(function ContentProgress() {
+  const store = useService(DisplayStore);
   const { state } = store;
   if (!state) return null;
   if (state.status === "failed") {

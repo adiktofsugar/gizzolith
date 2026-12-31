@@ -23,6 +23,7 @@ const POST: PostDetails = {
   lastOpenedAt: null,
   doneAt: null,
   readPercent: null,
+  lastPercent: null,
   content: null,
   tags: [],
 };
@@ -43,7 +44,7 @@ describe("DisplayStore", () => {
   const useSource = vi.fn();
   const retry = vi.fn();
   const recalculate = vi.fn();
-  const saveReadPercent = vi.fn();
+  const saveProgress = vi.fn();
   const resetReadPercent = vi.fn();
   const showSavedImages = vi.fn();
   const createAddresses = vi.fn();
@@ -67,7 +68,7 @@ describe("DisplayStore", () => {
       { findPost, recordOpened } as unknown as Library,
       { stateOf: () => state.get(), prepareNow, saveImages, useSource, retry, recalculate } as unknown as ContentQueue,
       { load, findSources } as unknown as MainContent,
-      { saveReadPercent, resetReadPercent } as unknown as PostEditor,
+      { saveProgress, resetReadPercent } as unknown as PostEditor,
       { showSavedImages } as unknown as ContentReader,
       { create: createAddresses, release } as unknown as ImageAddresses,
     );
@@ -193,31 +194,92 @@ describe("DisplayStore", () => {
     expect(recordOpened).toHaveBeenCalledOnce();
   });
 
-  it("starts from how much was read before, saving only when that grows", async () => {
-    findPost.mockResolvedValue({ ...POST, readPercent: 60 });
+  it("saves the furthest point and the current place separately, and only when they change", async () => {
+    findPost.mockResolvedValue({ ...POST, readPercent: 60, lastPercent: 60 });
     await store.open(7, 1);
-    store.recordRead(0.3);
-    await store.saveReadPercent();
-    expect(store.readPercent).toBe(60);
-    expect(saveReadPercent).not.toHaveBeenCalled();
+    await store.saveProgress();
+    expect(saveProgress).not.toHaveBeenCalled();
 
-    store.recordRead(0.8);
-    store.recordRead(0.7);
-    await store.saveReadPercent();
-    await store.saveReadPercent();
-    expect(saveReadPercent).toHaveBeenCalledExactlyOnceWith(1, 80);
+    store.stopReturning();
+    store.recordRead(0.8, false);
+    store.recordRead(0.305, false);
+    await store.saveProgress();
+    await store.saveProgress();
+    expect(store.readPercent).toBe(80);
+    expect(saveProgress).toHaveBeenCalledExactlyOnceWith(1, { furthestPercent: 80, lastPercent: 30.5 });
+  });
+
+  it("returns to where the post was left, which doesn't count as reading", async () => {
+    findPost.mockResolvedValue({ ...POST, readPercent: 45, lastPercent: 45 });
+    await store.open(7, 1);
+    expect(store.returnFraction).toBe(0.45);
+    store.recordRead(0.7, false);
+    expect(store.readPercent).toBe(45);
+    expect(store.lastPercent).toBe(45);
+    store.stopReturning();
+    store.recordRead(0.7, false);
+    expect(store.readPercent).toBe(70);
+  });
+
+  it("doesn't return anywhere in a post that's new to the reader", async () => {
+    await store.open(7, 1);
+    expect(store.returnFraction).toBeNull();
+    store.recordRead(0.2, true);
+    expect(store.readPercent).toBe(20);
+  });
+
+  it("offers to skip to the furthest point until the reader scrolls or goes there", async () => {
+    findPost.mockResolvedValue({ ...POST, readPercent: 80, lastPercent: 30 });
+    await store.open(7, 1);
+    expect(store.skippablePercent).toBe(80);
+    store.stopReturning();
+    expect(store.skippablePercent).toBeNull();
+
+    store.leave();
+    await store.open(7, 1);
+    store.skipToFurthest();
+    expect(store.skippablePercent).toBeNull();
+    expect(store.returnFraction).toBe(0.8);
+    await store.saveProgress();
+    expect(saveProgress).toHaveBeenCalledExactlyOnceWith(1, { furthestPercent: 80, lastPercent: 80 });
+  });
+
+  it("doesn't offer to skip a short way", async () => {
+    findPost.mockResolvedValue({ ...POST, readPercent: 80, lastPercent: 75 });
+    await store.open(7, 1);
+    expect(store.skippablePercent).toBeNull();
+  });
+
+  it("keeps a place for content that failed at first, but not when switching versions", async () => {
+    setState(FAILED);
+    findPost.mockResolvedValue({ ...POST, readPercent: 80, lastPercent: 60 });
+    await store.open(7, 1);
+    expect(store.skippablePercent).toBeNull();
+    retry.mockImplementation(async () => setState(READY));
+    await store.retry();
+    expect(store.content).toEqual(BODY);
+    expect(store.returnFraction).toBe(0.6);
+    expect(store.skippablePercent).toBe(80);
+    await store.useSource("feed");
+    expect(store.returnFraction).toBeNull();
   });
 
   it("starts over after a reset, saving less than before", async () => {
-    findPost.mockResolvedValue({ ...POST, readPercent: 60 });
+    findPost.mockResolvedValue({ ...POST, readPercent: 60, lastPercent: 60 });
     await store.open(7, 1);
-    store.recordRead(1);
     await store.resetReadPercent();
     expect(resetReadPercent).toHaveBeenCalledWith(1);
     expect(store.readPercent).toBe(0);
-    store.recordRead(0.2);
-    await store.saveReadPercent();
-    expect(saveReadPercent).toHaveBeenLastCalledWith(1, 20);
+    expect(store.returnFraction).toBeNull();
+
+    store.recordRead(0.1, true);
+    await store.saveProgress();
+    expect(store.readPercent).toBe(0);
+    expect(saveProgress).not.toHaveBeenCalled();
+
+    store.recordRead(0.2, false);
+    await store.saveProgress();
+    expect(saveProgress).toHaveBeenLastCalledWith(1, { furthestPercent: 20, lastPercent: 20 });
   });
 
   it("doesn't take a failed lookup for a missing post, and can open it again", async () => {

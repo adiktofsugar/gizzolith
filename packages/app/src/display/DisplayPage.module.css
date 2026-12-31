@@ -31,6 +31,21 @@
   }
 }
 
+.skip {
+  position: absolute;
+  bottom: calc(100% + var(--mantine-spacing-sm));
+  inset-inline: 0;
+  display: flex;
+  justify-content: center;
+  /* The text beside the button can still be tapped. */
+  pointer-events: none;
+
+  & > * {
+    pointer-events: auto;
+    box-shadow: var(--mantine-shadow-md);
+  }
+}
+
 /* As wide as the text of a post. */
 .footerContent {
   max-width: 42rem;

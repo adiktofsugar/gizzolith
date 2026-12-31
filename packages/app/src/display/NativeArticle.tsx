@@ -1,22 +1,21 @@
 import { type MouseEvent, useMemo, useRef, useState } from "react";
 import { LinkOpener } from "../platform/LinkOpener.ts";
 import { useService } from "../ui/hooks.ts";
+import { ELEMENT_SCALE } from "./ArticleScrollTracker.ts";
 import { ArticleText } from "./ArticleText.tsx";
 import { NoteDrawer } from "./NoteDrawer.tsx";
 import { type Footnote, findFootnote } from "./footnotes.ts";
-import { measureScrolledPast, useReadingProgress } from "./use-reading-progress.ts";
+import { useArticleScrollTracker } from "./use-article-scroll-tracker.ts";
 
 interface NativeArticleProps {
   /** Must already be cleaned. */
   html: string;
-  /** Has to stay the same between renders. */
-  onRead: (fraction: number) => void;
 }
 
-export function NativeArticle({ html, onRead }: NativeArticleProps) {
+export function NativeArticle({ html }: NativeArticleProps) {
   const external = useService(LinkOpener);
   const articleRef = useRef<HTMLElement>(null);
-  useReadingProgress(articleRef, measureScrolledPast, onRead);
+  useArticleScrollTracker(articleRef, ELEMENT_SCALE);
   // Kept after closing, so the text doesn't vanish while the drawer slides away.
   const [footnote, setFootnote] = useState<Footnote | null>(null);
   const [isFootnoteOpen, setIsFootnoteOpen] = useState(false);

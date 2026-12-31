@@ -10,7 +10,7 @@ it("tidies tags, and has lists reload after every change", async () => {
     clearPriorities: vi.fn(),
     markDone: vi.fn(),
     markNotDone: vi.fn(),
-    saveReadPercent: vi.fn(),
+    saveProgress: vi.fn(),
     resetReadPercent: vi.fn(),
   };
   const reportPostsChanged = vi.fn();
@@ -24,7 +24,7 @@ it("tidies tags, and has lists reload after every change", async () => {
   expect(library.clearPriorities).toHaveBeenCalledWith([1, 2]);
   await editor.markDone(1);
   await editor.markNotDone(1);
-  await editor.saveReadPercent(1, 40);
+  await editor.saveProgress(1, { furthestPercent: 40, lastPercent: 20.5 });
   await editor.resetReadPercent(1);
   expect(reportPostsChanged).toHaveBeenCalledTimes(7);
 });

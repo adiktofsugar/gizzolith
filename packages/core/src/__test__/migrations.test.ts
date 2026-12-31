@@ -9,6 +9,7 @@ import { Migrator } from "../Migrator.ts";
 const LAST_VERSION_WITH_CATEGORIES = 3;
 const LAST_VERSION_WITH_RESETS = 7;
 const LAST_VERSION_WITHOUT_IMAGES = 8;
+const LAST_VERSION_WITHOUT_PLACES = 9;
 
 it("turns each level of a post's category into a tag, keeping its priority", async () => {
   const library = new InMemoryDatabase();
@@ -57,4 +58,20 @@ it("has images saved for posts that were ready before images were", async () => 
   await new Migrator(library, cache, new FakeSnapshots()).migrate();
   const unprepared = await new Library(library, new FakeClock()).listUnprepared(false);
   expect(unprepared).toMatchObject([{ id: 1, imageSource: "site" }]);
+});
+
+it("takes the furthest point for where a post was left before that was saved", async () => {
+  const library = new InMemoryDatabase();
+  const cache = new InMemoryDatabase();
+  const oldMigrations = LIBRARY_MIGRATIONS.slice(0, LAST_VERSION_WITHOUT_PLACES);
+  await new Migrator(library, cache, new FakeSnapshots(), oldMigrations).migrate();
+  await library.batch([
+    { sql: "INSERT INTO feed (id, url, title, added_at) VALUES (1, 'https://a.example', 'A', 0)" },
+    { sql: "INSERT INTO post (id, feed_id, guid, title, first_seen_at, sort_at) VALUES (1, 1, 'a', 'A', 0, 0)" },
+    { sql: "INSERT INTO post_progress (post_id, percent) VALUES (1, 60)" },
+  ]);
+
+  await new Migrator(library, cache, new FakeSnapshots()).migrate();
+  const progress = await library.query({ sql: "SELECT percent, last_percent FROM post_progress" });
+  expect(progress).toEqual([[60, 60]]);
 });

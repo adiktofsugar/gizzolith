@@ -12,6 +12,8 @@ import type { ContentSource, ContentState } from "./post-content.ts";
 import { PostEditor } from "./PostEditor.ts";
 
 const EMPTY_CONTENT: LoadedContent = { kind: "html", html: "", images: new Map(), hasMissingImages: false };
+/** How far apart the furthest point and the place a post opens at have to be to offer a choice, out of 100. */
+const LARGE_GAP = 10;
 
 export class DisplayStore {
   @observableRef accessor post: PostDetails | null = null;
@@ -30,9 +32,14 @@ export class DisplayStore {
 
   /** The furthest reached since opening, from 0 to 1. */
   @observable private accessor readFraction = 0;
+  /** Where the post is now, out of 100. Null until some has been read. */
+  @observable accessor lastPercent: number | null = null;
+  /** Where to keep the post until the reader scrolls, from 0 to 1. Null once they have, or if it's new to them. */
+  @observable accessor returnFraction: number | null = null;
   private savedReadPercent = 0;
+  private savedLastPercent: number | null = null;
   /** After a reset, what's in view without scrolling shouldn't count as read again. */
-  hasReset = false;
+  private hasReset = false;
   private hasLeft = false;
   private isRecorded = false;
   /** Of the images in what's shown now. */
@@ -91,15 +98,40 @@ export class DisplayStore {
     return Math.max(readBefore, Math.round(100 * this.readFraction));
   }
 
-  @action recordRead(fraction: number): void {
-    this.readFraction = Math.max(this.readFraction, fraction);
+  /** Set when the post opened well before the furthest point, until the reader scrolls. */
+  @computed get skippablePercent(): number | null {
+    if (!this.content || this.returnFraction === null) return null;
+    const gap = this.readPercent - 100 * this.returnFraction;
+    return gap >= LARGE_GAP ? this.readPercent : null;
   }
 
-  async saveReadPercent(): Promise<void> {
-    const percent = this.readPercent;
-    if (!this.post || percent <= this.savedReadPercent) return;
-    await this.editor.saveReadPercent(this.post.id, percent);
-    this.savedReadPercent = percent;
+  /** Ignored while returning to a place, or the percentage could creep up each time the post is opened. */
+  @action recordRead(fraction: number, isAtStart: boolean): void {
+    if (this.returnFraction !== null) return;
+    if (this.hasReset && isAtStart) return;
+    this.hasReset = false;
+    this.readFraction = Math.max(this.readFraction, fraction);
+    this.lastPercent = 100 * fraction;
+  }
+
+  /** For when the reader scrolls, so the post is no longer kept in place. */
+  @action stopReturning(): void {
+    this.returnFraction = null;
+  }
+
+  @action skipToFurthest(): void {
+    this.returnFraction = this.readPercent / 100;
+    this.lastPercent = this.readPercent;
+  }
+
+  async saveProgress(): Promise<void> {
+    const { post, readPercent, lastPercent } = this;
+    if (!post || lastPercent === null) return;
+    const isSaved = readPercent <= this.savedReadPercent && lastPercent === this.savedLastPercent;
+    if (isSaved) return;
+    await this.editor.saveProgress(post.id, { furthestPercent: readPercent, lastPercent });
+    this.savedReadPercent = readPercent;
+    this.savedLastPercent = lastPercent;
   }
 
   resetReadPercent(): Promise<Outcome<void>> {
@@ -127,8 +159,11 @@ export class DisplayStore {
     yield* mobxFlow(this.editor.resetReadPercent(post.id));
     this.hasReset = true;
     this.savedReadPercent = 0;
+    this.savedLastPercent = null;
     this.readFraction = 0;
-    this.post = { ...post, readPercent: null };
+    this.lastPercent = null;
+    this.returnFraction = null;
+    this.post = { ...post, readPercent: null, lastPercent: null };
   }
 
   @flow private *load(feedId: number, postId: number) {
@@ -137,6 +172,9 @@ export class DisplayStore {
     if (!post) return;
     this.post = post;
     this.savedReadPercent = post.readPercent ?? 0;
+    this.savedLastPercent = post.lastPercent;
+    this.lastPercent = post.lastPercent;
+    this.returnFraction = post.lastPercent === null ? null : post.lastPercent / 100;
     this.sources = yield* mobxFlow(this.mainContent.findSources(post));
     const isSettled = this.state?.status === "ready" || this.state?.status === "failed";
     if (!isSettled) yield* mobxFlow(this.queue.prepareNow(post));
@@ -146,6 +184,8 @@ export class DisplayStore {
   @flow private *changeAndShow(change: (post: PostDetails) => Promise<void>) {
     const { post } = this;
     if (!post) return;
+    // The place was in the version shown until now. If none was, there's still a place to return to.
+    if (this.content) this.returnFraction = null;
     this.clearContent();
     this.readFraction = 0;
     yield* mobxFlow(change(post));

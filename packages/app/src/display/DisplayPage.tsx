@@ -1,14 +1,15 @@
-import { type DisplayStore, DisplayStoreFactory, type PostDetails } from "@feed-reader/core";
+import { DisplayStore, DisplayStoreFactory, type PostDetails } from "@feed-reader/core";
 import { ActionIcon, Anchor, Button, Container, Group, Menu, Stack, Text, Title } from "@mantine/core";
 import { IconArrowUpRight, IconDots, IconRotate } from "@tabler/icons-react";
 import { observer } from "mobx-react-lite";
-import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { type CSSProperties, lazy, Suspense, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { LinkOpener } from "../platform/LinkOpener.ts";
 import { DoneButton } from "../ui/DoneButton.tsx";
 import { ErrorAlert } from "../ui/ErrorAlert.tsx";
 import { useService } from "../ui/hooks.ts";
 import { LoadStatus } from "../ui/LoadStatus.tsx";
+import { ProvideService } from "../ui/ProvideService.tsx";
 import { ContentMenuItems } from "./ContentMenuItems.tsx";
 import { ContentProgress } from "./ContentProgress.tsx";
 import { DisplayFooter } from "./DisplayFooter.tsx";
@@ -24,7 +25,7 @@ const PdfArticle = lazy(async () => {
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
 
-function PostHeading({ post, store }: { post: PostDetails; store: DisplayStore }) {
+function PostHeading({ post }: { post: PostDetails }) {
   const external = useService(LinkOpener);
   const { url } = post;
   return (
@@ -38,7 +39,7 @@ function PostHeading({ post, store }: { post: PostDetails; store: DisplayStore }
             </ActionIcon>
           </Menu.Target>
           <Menu.Dropdown>
-            <ContentMenuItems store={store} />
+            <ContentMenuItems />
           </Menu.Dropdown>
         </Menu>
       </Group>
@@ -71,34 +72,29 @@ function PostHeading({ post, store }: { post: PostDetails; store: DisplayStore }
   );
 }
 
-const Article = observer(function Article({ store }: { store: DisplayStore }) {
+const Article = observer(function Article() {
+  const store = useService(DisplayStore);
   const { content } = store;
-  const recordRead = useCallback(
-    (fraction: number) => {
-      const isAtStart = window.scrollY === 0;
-      if (store.hasReset && isAtStart) return;
-      store.recordRead(fraction);
-    },
-    [store],
-  );
   const { changeContent } = store.asyncStates;
   if (changeContent.error !== null) {
     const retry = () => void store.retry();
     return <ErrorAlert title="Couldn't show this post's content" error={changeContent.error} onRetry={retry} />;
   }
-  if (!content) return <ContentProgress store={store} />;
+  if (!content) return <ContentProgress />;
   if (content.kind === "pdf") {
     return (
       <Suspense>
-        <PdfArticle contents={content.contents} onRead={recordRead} />
+        <PdfArticle contents={content.contents} />
       </Suspense>
     );
   }
   if (!content.html) return <Text c="dimmed">This post has no text to show here.</Text>;
-  return <NativeArticle html={content.html} onRead={recordRead} />;
+  return <NativeArticle html={content.html} />;
 });
 
-const ResetButton = observer(function ResetButton({ store }: { store: DisplayStore }) {
+const ResetButton = observer(function ResetButton() {
+  const store = useService(DisplayStore);
+
   async function reset(): Promise<void> {
     const resetting = await store.resetReadPercent();
     if (resetting.isOk) window.scrollTo(0, 0);
@@ -137,39 +133,41 @@ const Display = observer(function Display({ feedId, postId, listAddress }: Displ
   const { post, isLoaded } = store;
   const { open, refreshPost, resetReadPercent } = store.asyncStates;
   return (
-    <div style={{ "--display-header-height": `${HEADER_HEIGHT}px` } as CSSProperties}>
-      <header className={classes.header}>
-        <Container size="md" className={classes.headerContent}>
-          <Anchor component={Link} to={listAddress}>
-            Back to posts
-          </Anchor>
+    <ProvideService token={DisplayStore} service={store}>
+      <div style={{ "--display-header-height": `${HEADER_HEIGHT}px` } as CSSProperties}>
+        <header className={classes.header}>
+          <Container size="md" className={classes.headerContent}>
+            <Anchor component={Link} to={listAddress}>
+              Back to posts
+            </Anchor>
+          </Container>
+        </header>
+        <Container size="md" pt="md">
+          <Stack>
+            {post && <PostHeading post={post} />}
+            {!post && isLoaded && <Text>This post doesn't exist.</Text>}
+            <LoadStatus
+              errorTitle="Couldn't open this post"
+              error={open.error}
+              isLoaded={isLoaded}
+              onRetry={() => void store.open(feedId, postId)}
+            />
+            {post && (
+              <>
+                {open.error === null && <Article />}
+                <Group justify="center" pt="xl" pb="xs">
+                  <DoneButton post={post} size="md" onDone={() => navigate("/")} onNotDone={() => store.refreshPost()} />
+                  <ResetButton />
+                </Group>
+                <ErrorAlert title="Couldn't reset how much you've read" error={resetReadPercent.error} />
+                <ErrorAlert title="Couldn't update this post" error={refreshPost.error} />
+              </>
+            )}
+          </Stack>
         </Container>
-      </header>
-      <Container size="md" pt="md">
-        <Stack>
-          {post && <PostHeading post={post} store={store} />}
-          {!post && isLoaded && <Text>This post doesn't exist.</Text>}
-          <LoadStatus
-            errorTitle="Couldn't open this post"
-            error={open.error}
-            isLoaded={isLoaded}
-            onRetry={() => void store.open(feedId, postId)}
-          />
-          {post && (
-            <>
-              {open.error === null && <Article store={store} />}
-              <Group justify="center" pt="xl" pb="xs">
-                <DoneButton post={post} size="md" onDone={() => navigate("/")} onNotDone={() => store.refreshPost()} />
-                <ResetButton store={store} />
-              </Group>
-              <ErrorAlert title="Couldn't reset how much you've read" error={resetReadPercent.error} />
-              <ErrorAlert title="Couldn't update this post" error={refreshPost.error} />
-            </>
-          )}
-        </Stack>
-      </Container>
-      {post && <DisplayFooter post={post} store={store} />}
-    </div>
+        {post && <DisplayFooter post={post} />}
+      </div>
+    </ProvideService>
   );
 });
 

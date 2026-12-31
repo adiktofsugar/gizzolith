@@ -67,6 +67,12 @@ export interface ContentFailure {
   isWorthRetrying: boolean;
 }
 
+/** Both out of 100. */
+export interface ReadingProgress {
+  furthestPercent: number;
+  lastPercent: number;
+}
+
 export interface TagCount {
   name: string;
   postCount: number;
@@ -74,6 +80,8 @@ export interface TagCount {
 
 /** A post along with what identifies its body in the cache. */
 export interface PostDetails extends Post {
+  /** Where the post was left, which can be before the furthest point. Null until some has been read. */
+  lastPercent: number | null;
   guid: string;
   feedUrl: string;
   tags: string[];
@@ -258,7 +266,7 @@ export class Library {
   /** Includes posts of removed feeds, so a saved link keeps working. */
   async findPost(feedId: number, postId: number): Promise<PostDetails | null> {
     const found = await this.database.orm
-      .select({ ...postColumns, guid: post.guid, feedUrl: feed.url })
+      .select({ ...postColumns, lastPercent: postProgress.lastPercent, guid: post.guid, feedUrl: feed.url })
       .from(post)
       .innerJoin(feed, eq(feed.id, post.feedId))
       .leftJoin(postPriority, eq(postPriority.postId, post.id))
@@ -438,13 +446,13 @@ export class Library {
   }
 
   /** Keeps the furthest anyone has read, so looking back at the start doesn't lose it. */
-  async saveReadPercent(postId: number, percent: number): Promise<void> {
+  async saveProgress(postId: number, { furthestPercent, lastPercent }: ReadingProgress): Promise<void> {
     await this.database.orm
       .insert(postProgress)
-      .values({ postId, percent })
+      .values({ postId, percent: furthestPercent, lastPercent })
       .onConflictDoUpdate({
         target: postProgress.postId,
-        set: { percent: sql`max(${postProgress.percent}, excluded.percent)` },
+        set: { percent: sql`max(${postProgress.percent}, excluded.percent)`, lastPercent },
       });
   }
 

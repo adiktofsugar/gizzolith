@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { MockServiceProvider } from "../../../test-support/MockServiceProvider.tsx";
 import { ContentMenuItems } from "../ContentMenuItems.tsx";
-import type { DisplayStore } from "@feed-reader/core";
+import { DisplayStore } from "@feed-reader/core";
 
 it.each([
   ["the feed's version is shown", "feed", ["feed", "site"], [true, false]],
@@ -11,12 +11,12 @@ it.each([
   ["the post has no site version", "feed", ["feed"], [true, true]],
   ["getting the post failed", null, ["feed", "site"], [false, false]],
 ])("disables what can't be chosen when %s", async (_description, source, sources, disabled) => {
-  const store = { state: { source }, sources } as unknown as DisplayStore;
+  const services = new Map([[DisplayStore, { state: { source }, sources }]]);
   render(
-    <MockServiceProvider services={new Map()}>
+    <MockServiceProvider services={services}>
       <Menu opened>
         <Menu.Dropdown>
-          <ContentMenuItems store={store} />
+          <ContentMenuItems />
         </Menu.Dropdown>
       </Menu>
     </MockServiceProvider>,

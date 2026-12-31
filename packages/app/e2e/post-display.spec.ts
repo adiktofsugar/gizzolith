@@ -15,7 +15,7 @@ function windowHeight(page: Page): Promise<number> {
   return page.evaluate(() => window.innerHeight);
 }
 
-async function openPost(page: Page, title: string): Promise<void> {
+async function openPostWhereLeft(page: Page, title: string): Promise<void> {
   await page.goto("/feeds");
   const feedLink = page.getByRole("main").getByRole("link", { name: "Essays", exact: true });
   const loadedList = page.getByRole("main").getByRole("listitem").first();
@@ -27,6 +27,34 @@ async function openPost(page: Page, title: string): Promise<void> {
   await feedLink.click();
   await page.getByRole("link", { name: title, exact: true }).click();
   await expect(page.getByRole("heading", { name: title, level: 1 }).first()).toBeVisible();
+}
+
+/** Starts the post over, since an earlier test may have left it further on. */
+async function openPost(page: Page, title: string): Promise<void> {
+  await openPostWhereLeft(page, title);
+  const reset = page.getByRole("button", { name: "Reset to 0% read" });
+  if (await reset.isDisabled()) return;
+  await reset.click();
+  await expect(reset).toBeDisabled();
+  await expect.poll(() => scrollTop(page)).toBe(0);
+}
+
+function scrollTop(page: Page): Promise<number> {
+  return page.evaluate(() => window.scrollY);
+}
+
+/**
+ * How many pages of a PDF, or how much of an article, are above the bottom of the window. The scroll position won't
+ * do, because the height of a PDF's pages is a guess until they're drawn.
+ */
+function amountAbove(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const parts = [...document.querySelectorAll<HTMLElement>("[data-index], article")];
+    const partAtBottom = parts.findLast((part) => part.getBoundingClientRect().top < window.innerHeight);
+    if (!partAtBottom) return 0;
+    const { top, height } = partAtBottom.getBoundingClientRect();
+    return Number(partAtBottom.dataset.index ?? 0) + (window.innerHeight - top) / height;
+  });
 }
 
 test("read a post natively", async ({ page, expectToOpenLink }) => {
@@ -286,15 +314,66 @@ test("remember how much of a post was read", async ({ page }) => {
   await page.getByRole("link", { name: "Back to posts" }).click();
   await expect(row).toContainText("100% read");
 
-  await openPost(page, "Paper");
-  await expect(page.getByRole("img", { name: "Page 1", exact: true })).toBeVisible();
+  await openPostWhereLeft(page, "Paper");
+  await expect(page.getByRole("img", { name: `Page ${LIBRARY_PDF_PAGES}`, exact: true })).toBeInViewport();
   await page.waitForTimeout(1500);
   await page.getByRole("link", { name: "Back to posts" }).click();
   await expect(row).toContainText("100% read");
 });
 
+for (const title of ["Full essay", "Paper"]) {
+  test(`open "${title}" where it was left, and skip to the furthest read`, async ({ page }) => {
+    const footer = page.getByRole("contentinfo");
+    const skip = page.getByRole("button", { name: "Go to furthest read" });
+    const leave = async () => {
+      // The wheel's movement is smoothed out, and what was drawn on the way changes the height.
+      await page.waitForTimeout(1500);
+      const left = await amountAbove(page);
+      await page.getByRole("link", { name: "Back to posts" }).click();
+      await expect(footer).toBeHidden();
+      return left;
+    };
+    const expectToBeNear = (place: number) =>
+      expect.poll(async () => Math.abs((await amountAbove(page)) - place)).toBeLessThan(0.02);
+
+    await openPost(page, title);
+    await expect(page.getByRole("article").or(page.getByRole("img", { name: "Page 1", exact: true })).first()).toBeVisible();
+    await page.mouse.move(400, 300);
+    await expect(async () => {
+      await page.mouse.wheel(0, 500);
+      const percent = Number.parseInt(await footer.getByText("% read").innerText());
+      expect(percent).toBeGreaterThan(60);
+    }).toPass(SCROLL_RETRIES);
+    const furthest = await leave();
+
+    await openPostWhereLeft(page, title);
+    await expectToBeNear(furthest);
+    await expect(skip).toBeHidden();
+    // Drawing pages changes the distance to scroll.
+    await page.waitForTimeout(1000);
+    await page.mouse.wheel(0, -0.7 * (await scrollTop(page)));
+    const earlier = await leave();
+    expect(earlier).toBeLessThan(furthest * 0.6);
+
+    await openPostWhereLeft(page, title);
+    await expectToBeNear(earlier);
+    await expect(skip).toBeInViewport({ ratio: 1 });
+    await takeScreenshot(page, "skip");
+    await page.mouse.wheel(0, 100);
+    await expect(skip).toBeHidden();
+    await leave();
+
+    await openPostWhereLeft(page, title);
+    await skip.click();
+    await expectToBeNear(furthest);
+    await expect(skip).toBeHidden();
+  });
+}
+
 test("keep tags and the percentage in view while reading", async ({ page }) => {
   await openPost(page, "Full essay");
+  // The first screen only counts when a post is opened, not after starting over.
+  await openPostWhereLeft(page, "Full essay");
   const footer = page.getByRole("contentinfo");
   const tags = footer.getByRole("combobox", { name: "Tags" });
   const percent = async () => Number.parseInt(await footer.getByText("% read").innerText());

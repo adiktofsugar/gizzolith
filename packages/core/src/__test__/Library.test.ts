@@ -85,7 +85,13 @@ describe("Library", () => {
   it("finds a post only under its own feed, even once that feed is removed", async () => {
     const [post] = await library.listPosts({ feedId: alpha.id }, 1);
     await library.removeFeed(alpha.id);
-    expect(await library.findPost(alpha.id, post!.id)).toEqual({ ...post, guid: "Fresh news", feedUrl: alpha.url, tags: [] });
+    expect(await library.findPost(alpha.id, post!.id)).toEqual({
+      ...post,
+      lastPercent: null,
+      guid: "Fresh news",
+      feedUrl: alpha.url,
+      tags: [],
+    });
     expect(await library.findPost(beta.id, post!.id)).toBeNull();
   });
 
@@ -119,19 +125,23 @@ describe("Library", () => {
     expect((await library.findPost(alpha.id, freshId))?.tags).toEqual([]);
   });
 
-  it("remembers the furthest a post has been read", async () => {
+  it("remembers the furthest a post has been read, and where it was left", async () => {
     const postId = await findPostId("Fresh news");
-    expect((await library.findPost(alpha.id, postId))?.readPercent).toBeNull();
-    await library.saveReadPercent(postId, 60);
-    await library.saveReadPercent(postId, 20);
-    expect((await library.findPost(alpha.id, postId))?.readPercent).toBe(60);
-    await library.saveReadPercent(postId, 100);
-    expect((await library.findPost(alpha.id, postId))?.readPercent).toBe(100);
+    const findProgress = async () => {
+      const found = await library.findPost(alpha.id, postId);
+      return [found?.readPercent, found?.lastPercent];
+    };
+    expect(await findProgress()).toEqual([null, null]);
+    await library.saveProgress(postId, { furthestPercent: 60, lastPercent: 60.4 });
+    await library.saveProgress(postId, { furthestPercent: 20, lastPercent: 20.25 });
+    expect(await findProgress()).toEqual([60, 20.25]);
+    await library.saveProgress(postId, { furthestPercent: 100, lastPercent: 100 });
+    expect(await findProgress()).toEqual([100, 100]);
 
     await library.resetReadPercent(postId);
-    expect((await library.findPost(alpha.id, postId))?.readPercent).toBeNull();
-    await library.saveReadPercent(postId, 10);
-    expect((await library.findPost(alpha.id, postId))?.readPercent).toBe(10);
+    expect(await findProgress()).toEqual([null, null]);
+    await library.saveProgress(postId, { furthestPercent: 10, lastPercent: 10 });
+    expect(await findProgress()).toEqual([10, 10]);
   });
 
   it("filters by date", async () => {

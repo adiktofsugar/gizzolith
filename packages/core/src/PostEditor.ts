@@ -1,7 +1,7 @@
 import { inject, injectable } from "@needle-di/core";
 import { FeedStore } from "./FeedStore.ts";
 import type { Priority } from "./priority.ts";
-import { Library } from "./Library.ts";
+import { Library, type ReadingProgress } from "./Library.ts";
 import { normalizeTags } from "./tags.ts";
 
 /** Changes what's known about a post besides what its feed says, and has lists reload to match. */
@@ -42,8 +42,8 @@ export class PostEditor {
     this.feeds.reportPostsChanged();
   }
 
-  async saveReadPercent(postId: number, percent: number): Promise<void> {
-    await this.library.saveReadPercent(postId, percent);
+  async saveProgress(postId: number, progress: ReadingProgress): Promise<void> {
+    await this.library.saveProgress(postId, progress);
     this.feeds.reportPostsChanged();
   }
 }

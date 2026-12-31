@@ -15,7 +15,7 @@ export { ContentReader } from "./ContentReader.ts";
 export { type ContentSource, type ContentState, type SavedContent } from "./post-content.ts";
 export { findWords } from "./word-count.ts";
 export { CacheDatabase, Database, LibraryDatabase, type SqlRow, type SqlStatement, type SqlValue } from "./Database.ts";
-export { type DisplayStore, DisplayStoreFactory } from "./DisplayStore.ts";
+export { DisplayStore, DisplayStoreFactory } from "./DisplayStore.ts";
 export { DocumentWorkers } from "./DocumentWorkers.ts";
 export { FeedNotFoundError } from "./FeedFetcher.ts";
 export { FeedSearch, type FoundFeed } from "./FeedSearch.ts";

@@ -1,4 +1,4 @@
-import { index, integer, primaryKey, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, real, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
 import { desc } from "drizzle-orm";
 import { CONTENT_SOURCES, SAVED_CONTENT_STATUSES } from "./post-content.ts";
 import { PRIORITIES } from "./priority.ts";
@@ -94,6 +94,8 @@ export const postProgress = sqliteTable("post_progress", {
     .references(() => post.id),
   /** The furthest anyone has read, out of 100. */
   percent: integer("percent").notNull(),
+  /** Where the post was left, out of 100. Not rounded, since 1% of a long PDF can be several pages. */
+  lastPercent: real("last_percent").notNull().default(0),
 });
 
 /** What a post's main content turned out to be. The content itself is in the cache. */

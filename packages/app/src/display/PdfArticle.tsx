@@ -1,20 +1,21 @@
-import { describeError } from "@feed-reader/core";
+import { describeError, DisplayStore } from "@feed-reader/core";
 import type { Box, PageImage, Point } from "@feed-reader/reader-engine";
 import { ActionIcon, Alert, Group, Modal, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useElementSize, useMergedRef } from "@mantine/hooks";
 import { IconPointerSearch } from "@tabler/icons-react";
-import { useWindowVirtualizer } from "@tanstack/react-virtual";
+import { useWindowVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import { observer } from "mobx-react-lite";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LinkOpener } from "../platform/LinkOpener.ts";
 import { useService } from "../ui/hooks.ts";
+import { type ArticleScale, ELEMENT_SCALE } from "./ArticleScrollTracker.ts";
 import { PageCanvas, placeOnImage } from "./PageCanvas.tsx";
 import classes from "./PdfArticle.module.css";
 import { type PdfPlace, type PdfReaderStore, PdfReaderStoreFactory } from "@feed-reader/core/pdf";
 import { PdfSettings } from "./PdfSettings.tsx";
 import { describeReference, type OpenReference, ReferenceDrawer } from "./ReferenceDrawer.tsx";
 import { HEADER_HEIGHT } from "./header-height.ts";
-import { measureScrolledPast, useReadingProgress } from "./use-reading-progress.ts";
+import { useArticleScrollTracker } from "./use-article-scroll-tracker.ts";
 
 // Android's baseline density; the display's scale factor accounts for the rest.
 const BASE_DPI = 160;
@@ -175,10 +176,26 @@ const ReflowedPage = observer(function ReflowedPage(props: ReflowedPageProps) {
 function measurePagesRead(list: HTMLElement, pageCount: number): number {
   let pagesRead = 0;
   for (const element of list.querySelectorAll<HTMLElement>("[data-index]")) {
-    const share = measureScrolledPast(element);
+    const share = ELEMENT_SCALE.measure(element);
     if (share > 0) pagesRead = Math.max(pagesRead, Number(element.dataset.index) + share);
   }
   return pagesRead / pageCount;
+}
+
+type PageVirtualizer = Virtualizer<Window, Element>;
+
+function findPagesScrollTop(list: HTMLElement, virtualizer: PageVirtualizer, fraction: number): number {
+  const pageCount = virtualizer.options.count;
+  const pagesRead = fraction * pageCount;
+  const pageIndex = Math.min(Math.floor(pagesRead), pageCount - 1);
+  // The cache is out of date between a page changing height and the next render. This updates it.
+  virtualizer.getTotalSize();
+  const page = virtualizer.measurementsCache[pageIndex];
+  if (!page) return window.scrollY;
+  const shareOfPage = pagesRead - pageIndex;
+  const distanceDown = page.start - virtualizer.options.scrollMargin + page.size * shareOfPage;
+  const listTop = window.scrollY + list.getBoundingClientRect().top;
+  return listTop + distanceDown - window.innerHeight;
 }
 
 /** Where the document meets the bottom of the header, or null above it or on a page that isn't drawn. */
@@ -197,16 +214,13 @@ function findPlace(list: HTMLElement, reader: PdfReaderStore): PdfPlace | null {
 
 interface PdfReaderProps {
   reader: PdfReaderStore;
-  onRead: (fraction: number) => void;
 }
 
-const PdfReader = observer(function PdfReader({ reader, onRead }: PdfReaderProps) {
+const PdfReader = observer(function PdfReader({ reader }: PdfReaderProps) {
+  const store = useService(DisplayStore);
   const listRef = useRef<HTMLDivElement>(null);
   const { ref: sizeRef, width } = useElementSize();
   const ref = useMergedRef(listRef, sizeRef);
-  // Counted in pages because the height of those not drawn yet is a guess.
-  const measurePages = useCallback((list: HTMLElement) => measurePagesRead(list, reader.pageCount), [reader]);
-  useReadingProgress(listRef, measurePages, onRead);
   const [scrollMargin, setScrollMargin] = useState(0);
   const placeRef = useRef<PdfPlace | null>(null);
   const returnedScrollRef = useRef<number | null>(null);
@@ -236,8 +250,19 @@ const PdfReader = observer(function PdfReader({ reader, onRead }: PdfReaderProps
   // By default, pages above don't push the text down while scrolling up, so the text would jump.
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (page) => page.end <= window.scrollY;
 
+  // Counted in pages because the height of those not drawn yet is a guess.
+  const scale = useMemo<ArticleScale>(
+    () => ({
+      measure: (list) => measurePagesRead(list, reader.pageCount),
+      findScrollTop: (list, fraction) => findPagesScrollTop(list, virtualizer, fraction),
+    }),
+    [reader, virtualizer],
+  );
+  useArticleScrollTracker(listRef, scale);
+
   function layOutAgain(change: () => void): void {
-    const place = placeRef.current;
+    const isKeepingPlace = store.returnFraction !== null;
+    const place = isKeepingPlace ? null : placeRef.current;
     change();
     virtualizer.measure();
     if (!place) return;
@@ -340,11 +365,9 @@ const PdfReader = observer(function PdfReader({ reader, onRead }: PdfReaderProps
 
 interface PdfArticleProps {
   contents: Uint8Array;
-  /** Has to stay the same between renders. */
-  onRead: (fraction: number) => void;
 }
 
-export function PdfArticle({ contents, onRead }: PdfArticleProps) {
+export function PdfArticle({ contents }: PdfArticleProps) {
   const factory = useService(PdfReaderStoreFactory);
   const [reader, setReader] = useState<PdfReaderStore | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -380,5 +403,5 @@ export function PdfArticle({ contents, onRead }: PdfArticleProps) {
       </Alert>
     );
   }
-  return reader && <PdfReader reader={reader} onRead={onRead} />;
+  return reader && <PdfReader reader={reader} />;
 }

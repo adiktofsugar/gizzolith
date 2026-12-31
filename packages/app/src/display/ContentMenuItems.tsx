@@ -1,13 +1,15 @@
-import type { ContentSource, DisplayStore } from "@feed-reader/core";
+import { type ContentSource, DisplayStore } from "@feed-reader/core";
 import { Menu } from "@mantine/core";
 import { observer } from "mobx-react-lite";
+import { useService } from "../ui/hooks.ts";
 
 const SOURCE_ACTIONS: [source: ContentSource, name: string][] = [
   ["feed", "Use feed content"],
   ["site", "Use site content"],
 ];
 
-export const ContentMenuItems = observer(function ContentMenuItems({ store }: { store: DisplayStore }) {
+export const ContentMenuItems = observer(function ContentMenuItems() {
+  const store = useService(DisplayStore);
   return (
     <>
       {SOURCE_ACTIONS.map(([source, name]) => {
