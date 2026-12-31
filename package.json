@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @feed-reader/app run dev",
+    "dev:windows": "pnpm --filter @feed-reader/app run dev:windows",
     "dev:android": "pnpm --filter @feed-reader/app run dev:android",
     "package:windows": "pnpm --filter @feed-reader/app run package:windows",
     "package:android": "pnpm --filter @feed-reader/app run package:android",

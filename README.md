@@ -23,6 +23,7 @@ Android builds use your current Java. They've only been verified with Java 21.
 | Command | |
 |---|---|
 | `pnpm dev` | Runs the app here, and reloads it when the code changes |
+| `pnpm dev:windows` | The same, as a Windows app started from WSL |
 | `pnpm dev:android` | The same, on a connected device or an emulator |
 | `pnpm check` | Checks types |
 | `pnpm test` | Runs the unit tests, including Rust's |

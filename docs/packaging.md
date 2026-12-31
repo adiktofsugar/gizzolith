@@ -43,4 +43,6 @@ Each installation has its own library. Feeds can be moved between them by export
 - Linux: `~/.local/share/rocks.sackof.gizzolith`
 - Android: the app's private storage. Clearing the app's storage or uninstalling it deletes the library.
 
-`pnpm dev` uses the same library as an installed Linux app.
+`pnpm dev` uses the same library as an installed Linux app, and `pnpm dev:windows` the same as an installed Windows app.
+Close the installed app first, because only one copy can be open. If the code has a new migration, the installed app
+can't open the library again until it's updated.

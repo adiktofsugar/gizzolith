@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "tauri dev",
+    "dev:windows": "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER='node ../scripts/run-windows-app.ts' tauri dev --runner cargo-xwin --target x86_64-pc-windows-msvc",
     "dev:android": "tauri android dev --host 127.0.0.1",
     "package:windows": "tauri build --bundles nsis --runner cargo-xwin --target x86_64-pc-windows-msvc",
     "package:android": "tauri android build --apk --target aarch64",
