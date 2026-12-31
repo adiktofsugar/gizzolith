@@ -5,8 +5,8 @@ import path from "node:path";
 import pngToIco from "png-to-ico";
 import sharp from "sharp";
 
-const desktopFolder = path.join(import.meta.dirname, "..");
-const tauriFolder = path.join(desktopFolder, "src-tauri");
+const appFolder = path.join(import.meta.dirname, "..");
+const tauriFolder = path.join(appFolder, "src-tauri");
 const iconsFolder = path.join(tauriFolder, "icons");
 const androidResources = path.join(tauriFolder, "gen/android/app/src/main/res");
 
@@ -59,10 +59,10 @@ async function runTauriGenerator(workFolder: string): Promise<string> {
   await fs.writeFile(manifestFile, JSON.stringify(manifest));
 
   const outputFolder = path.join(workFolder, "output");
-  const tauriCli = path.join(desktopFolder, "../../node_modules/@tauri-apps/cli/tauri.js");
+  const tauriCli = path.join(appFolder, "../../node_modules/@tauri-apps/cli/tauri.js");
   const generatorArguments = [tauriCli, "icon", manifestFile, "--output", outputFolder];
   // Its log is long, and "pipe" still includes it in the error if this fails.
-  execFileSync(process.execPath, generatorArguments, { cwd: desktopFolder, stdio: "pipe" });
+  execFileSync(process.execPath, generatorArguments, { cwd: appFolder, stdio: "pipe" });
   return outputFolder;
 }
 

@@ -33,68 +33,7 @@ importers:
         specifier: ^0.15.0
         version: 0.15.0
 
-  packages/core:
-    dependencies:
-      '@needle-di/core':
-        specifier: ^1.2.1
-        version: 1.2.1
-      '@noble/hashes':
-        specifier: ^2.5.1
-        version: 2.5.1
-      domutils:
-        specifier: ^4.1.2
-        version: 4.1.2
-      drizzle-orm:
-        specifier: ^0.45.4
-        version: 0.45.4
-      encoding-sniffer:
-        specifier: ^1.0.2
-        version: 1.0.2(@noble/hashes@2.5.1)
-      entities:
-        specifier: ^9.0.0
-        version: 9.0.0
-      feedscout:
-        specifier: ^3.2.0
-        version: 3.2.0(feedsmith@3.1.0)
-      feedsmith:
-        specifier: ^3.1.0
-        version: 3.1.0
-      file-type:
-        specifier: ^22.4.0
-        version: 22.4.0
-      htmlparser2:
-        specifier: ^12.0.0
-        version: 12.0.0
-      mobx:
-        specifier: ^7.1.9
-        version: 7.1.9
-      p-map:
-        specifier: ^7.1.2
-        version: 7.1.2
-      whatwg-mimetype:
-        specifier: ^7.0.0
-        version: 7.0.0
-    devDependencies:
-      '@types/node':
-        specifier: ^26.6.12
-        version: 26.6.12
-      '@types/whatwg-mimetype':
-        specifier: ^5.0.0
-        version: 5.0.0
-      typescript:
-        specifier: ^7.1.2
-        version: 7.1.2
-      vite:
-        specifier: ^8.4.6
-        version: 8.4.6(@types/node@26.6.12)(sugarss@5.0.2(postcss@8.5.35))
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(sugarss@5.0.2(postcss@8.5.35)))
-      wireit:
-        specifier: ^0.15.0
-        version: 0.15.0
-
-  packages/desktop:
+  packages/app:
     dependencies:
       '@feed-reader/core':
         specifier: workspace:*
@@ -214,6 +153,67 @@ importers:
       sharp:
         specifier: ^0.35.6
         version: 0.35.6(@types/node@26.6.12)
+      typescript:
+        specifier: ^7.1.2
+        version: 7.1.2
+      vite:
+        specifier: ^8.4.6
+        version: 8.4.6(@types/node@26.6.12)(sugarss@5.0.2(postcss@8.5.35))
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(sugarss@5.0.2(postcss@8.5.35)))
+      wireit:
+        specifier: ^0.15.0
+        version: 0.15.0
+
+  packages/core:
+    dependencies:
+      '@needle-di/core':
+        specifier: ^1.2.1
+        version: 1.2.1
+      '@noble/hashes':
+        specifier: ^2.5.1
+        version: 2.5.1
+      domutils:
+        specifier: ^4.1.2
+        version: 4.1.2
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4
+      encoding-sniffer:
+        specifier: ^1.0.2
+        version: 1.0.2(@noble/hashes@2.5.1)
+      entities:
+        specifier: ^9.0.0
+        version: 9.0.0
+      feedscout:
+        specifier: ^3.2.0
+        version: 3.2.0(feedsmith@3.1.0)
+      feedsmith:
+        specifier: ^3.1.0
+        version: 3.1.0
+      file-type:
+        specifier: ^22.4.0
+        version: 22.4.0
+      htmlparser2:
+        specifier: ^12.0.0
+        version: 12.0.0
+      mobx:
+        specifier: ^7.1.9
+        version: 7.1.9
+      p-map:
+        specifier: ^7.1.2
+        version: 7.1.2
+      whatwg-mimetype:
+        specifier: ^7.0.0
+        version: 7.0.0
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      '@types/whatwg-mimetype':
+        specifier: ^5.0.0
+        version: 5.0.0
       typescript:
         specifier: ^7.1.2
         version: 7.1.2

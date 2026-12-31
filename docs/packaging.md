@@ -1,6 +1,6 @@
 # Packaging
 
-| Command | Result, under `packages/desktop/src-tauri` |
+| Command | Result, under `packages/app/src-tauri` |
 |---|---|
 | `pnpm package:windows` | `target/x86_64-pc-windows-msvc/release/bundle/nsis/` |
 | `pnpm package:android` | `gen/android/app/build/outputs/apk/universal/release/` |
@@ -10,9 +10,9 @@
 
 ## Icons
 
-They're made from two images in `packages/desktop/src-tauri`: `icon.png`, and `icon-small.png` for desktop sizes up to
+They're made from two images in `packages/app/src-tauri`: `icon.png`, and `icon-small.png` for desktop sizes up to
 64px. Builds and `pnpm dev` remake them when either image changes. To do only that, run `pnpm icons` in
-`packages/desktop`. Commit the results.
+`packages/app`. Commit the results.
 
 ## Signing the Android app
 
@@ -25,7 +25,7 @@ Create it once:
 keytool -genkey -v -keystore ~/gizzolith.jks -keyalg RSA -keysize 2048 -validity 10000 -alias gizzolith
 ```
 
-Then describe it in `packages/desktop/src-tauri/gen/android/keystore.properties`, which Git ignores:
+Then describe it in `packages/app/src-tauri/gen/android/keystore.properties`, which Git ignores:
 
 ```properties
 storeFile=/home/you/gizzolith.jks

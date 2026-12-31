@@ -7,17 +7,17 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "pnpm --filter @feed-reader/desktop run dev",
-    "dev:android": "pnpm --filter @feed-reader/desktop run dev:android",
-    "package:windows": "pnpm --filter @feed-reader/desktop run package:windows",
-    "package:android": "pnpm --filter @feed-reader/desktop run package:android",
-    "package:linux": "pnpm --filter @feed-reader/desktop run package:linux",
+    "dev": "pnpm --filter @feed-reader/app run dev",
+    "dev:android": "pnpm --filter @feed-reader/app run dev:android",
+    "package:windows": "pnpm --filter @feed-reader/app run package:windows",
+    "package:android": "pnpm --filter @feed-reader/app run package:android",
+    "package:linux": "pnpm --filter @feed-reader/app run package:linux",
     "check": "wireit",
     "check:scripts": "wireit",
     "test": "wireit",
     "test:native": "wireit",
-    "test:e2e": "pnpm --filter @feed-reader/desktop run test:e2e",
-    "test:e2e:android": "pnpm --filter @feed-reader/desktop run test:e2e:android"
+    "test:e2e": "pnpm --filter @feed-reader/app run test:e2e",
+    "test:e2e:android": "pnpm --filter @feed-reader/app run test:e2e:android"
   },
   "wireit": {
     "check": {
@@ -25,7 +25,7 @@
         "./packages/core:check",
         "./packages/reader-engine:check",
         "./packages/pdf-references:check",
-        "./packages/desktop:check",
+        "./packages/app:check",
         "check:scripts"
       ]
     },
@@ -34,13 +34,13 @@
         "./packages/core:test",
         "./packages/reader-engine:test",
         "./packages/pdf-references:test",
-        "./packages/desktop:test",
+        "./packages/app:test",
         "test:native"
       ]
     },
     "test:native": {
       "dependencies": [
-        "./packages/desktop:test:native"
+        "./packages/app:test:native"
       ]
     },
     "check:scripts": {

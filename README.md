@@ -1,6 +1,6 @@
 # Gizzolith
 
-<img src="packages/desktop/src-tauri/icon.png" alt="A pigeon swallowing an RSS icon" width="160" />
+<img src="packages/app/src-tauri/icon.png" alt="A pigeon swallowing an RSS icon" width="160" />
 
 A feed reader for Windows, Android and Linux, made with [Tauri](https://v2.tauri.app). It saves posts for reading offline,
 and reflows PDFs to fit the screen.
@@ -29,7 +29,7 @@ Android builds use your current Java. They've only been verified with Java 21.
 | `pnpm test:e2e` | Builds the app for Windows, then starts and tests it from WSL |
 | `pnpm test:e2e:android` | Does the same on an emulator that's already running |
 
-The commands that start with `tauri` in `packages/desktop/package.json` take Tauri's options at the end, such as
+The commands that start with `tauri` in `packages/app/package.json` take Tauri's options at the end, such as
 `pnpm dev:android --open`.
 
 - Don't start the emulator with `-no-boot-anim`. `pnpm dev:android` waits for that animation to end before it starts the
