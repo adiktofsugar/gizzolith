@@ -1,4 +1,5 @@
 .list {
+  container-type: inline-size;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -14,6 +15,19 @@
   overflow-wrap: anywhere;
 }
 
+.actions {
+  display: flex;
+  flex: none;
+  flex-direction: column-reverse;
+  gap: 2px;
+
+  @container (min-width: 36em) {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: var(--mantine-spacing-xs);
+  }
+}
+
 .length {
   flex: none;
   margin-left: auto;
@@ -21,8 +35,11 @@
 
 .progress {
   flex: none;
-  width: 5.5rem;
   font-variant-numeric: tabular-nums;
+
+  @container (min-width: 36em) {
+    width: 5.5rem;
+  }
 }
 
 .details {

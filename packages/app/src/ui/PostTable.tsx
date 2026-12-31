@@ -34,9 +34,13 @@ function PostRow({ post, showFeed, showOpened }: PostRowProps) {
         >
           {post.title}
         </Anchor>
-        {post.readPercent !== null && <ReadProgress percent={post.readPercent} />}
-        <DoneButton post={post} size="compact-xs" />
-        <PriorityArrows post={post} />
+        <div className={classes.actions}>
+          {post.readPercent !== null && <ReadProgress percent={post.readPercent} />}
+          <Group gap="xs" wrap="nowrap">
+            <DoneButton post={post} size="compact-xs" />
+            <PriorityArrows post={post} />
+          </Group>
+        </div>
       </Group>
       <Group gap="xs" className={classes.details}>
         {showFeed && (
