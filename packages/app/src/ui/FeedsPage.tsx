@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { FileSaver } from "../platform/FileSaver.ts";
 import classes from "./PostTable.module.css";
+import { AddFeedButton } from "./AddFeedButton.tsx";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { useReportedAction, useService } from "./hooks.ts";
 import { useClearedErrors } from "./use-cleared-errors.ts";
@@ -40,14 +41,17 @@ export const FeedsPage = observer(function FeedsPage() {
     <Stack>
       <Group justify="space-between">
         <Title order={2}>Feeds</Title>
-        <Button
-          variant="default"
-          disabled={store.feeds.length === 0}
-          loading={exporting.isRunning}
-          onClick={() => exporting.run()}
-        >
-          Export OPML
-        </Button>
+        <Group gap="xs">
+          <Button
+            variant="default"
+            disabled={store.feeds.length === 0}
+            loading={exporting.isRunning}
+            onClick={() => exporting.run()}
+          >
+            Export OPML
+          </Button>
+          <AddFeedButton />
+        </Group>
       </Group>
       {store.feeds.length === 0 && <Text c="dimmed">Add a feed to get started.</Text>}
       <ul className={classes.list}>

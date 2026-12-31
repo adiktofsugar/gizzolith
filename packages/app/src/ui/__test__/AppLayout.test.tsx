@@ -1,4 +1,4 @@
-import { AddFeedStore, FeedStore } from "@feed-reader/core";
+import { FeedStore } from "@feed-reader/core";
 import type { Token } from "@needle-di/core";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
@@ -11,8 +11,7 @@ describe("AppLayout", () => {
     const idle = { error: null, clearError: () => {} };
     const asyncStates = { refresh: idle, removeFeed: idle, restoreFeed: idle };
     const services = new Map<Token<unknown>, unknown>([
-      [FeedStore, { feeds: [], allFeeds: [], asyncStates }],
-      [AddFeedStore, {}],
+      [FeedStore, { feeds: [], allFeeds: [], lastCheckedAt: null, asyncStates }],
       [LinkOpener, {}],
     ]);
     render(

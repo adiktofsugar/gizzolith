@@ -27,4 +27,6 @@ declare const console: {
 
 declare function setTimeout(callback: () => void, delayMs?: number): unknown;
 
+declare function setInterval(callback: () => void, delayMs: number): unknown;
+
 declare function structuredClone<Value>(value: Value): Value;

@@ -136,7 +136,7 @@ export const FeedPage = observer(function FeedPage() {
       </Group>
       <ErrorAlert title="Couldn't remove the feed" error={removeFeed.error} />
       {feed.lastError && (
-        <Alert color="red" title="The last refresh failed">
+        <Alert color="red" title="Couldn't check this feed for new posts">
           {feed.lastError}
         </Alert>
       )}

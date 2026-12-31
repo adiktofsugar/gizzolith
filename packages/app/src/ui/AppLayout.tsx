@@ -1,6 +1,5 @@
-import { AddFeedStore, FeedStore } from "@feed-reader/core";
-import { Anchor, Button, Container, Group } from "@mantine/core";
-import { IconPlus, IconRefresh } from "@tabler/icons-react";
+import { FeedStore } from "@feed-reader/core";
+import { Anchor, Container, Group } from "@mantine/core";
 import { observer } from "mobx-react-lite";
 import { NavLink, Route, Routes } from "react-router";
 import { StoragePage } from "../storage/StoragePage.tsx";
@@ -10,6 +9,7 @@ import { FeedPage } from "./FeedPage.tsx";
 import { FeedsPage } from "./FeedsPage.tsx";
 import { HistoryPage } from "./HistoryPage.tsx";
 import { HomePage } from "./HomePage.tsx";
+import { RefreshStatus } from "./RefreshStatus.tsx";
 import { useService } from "./hooks.ts";
 
 const PAGES = [
@@ -19,44 +19,26 @@ const PAGES = [
   { address: "/storage", name: "Storage" },
 ];
 
-const RefreshButton = observer(function RefreshButton() {
-  const store = useService(FeedStore);
-  const progress = store.refreshProgress;
-  return (
-    <Button
-      variant="default"
-      leftSection={<IconRefresh size={16} />}
-      disabled={store.isRefreshing || store.feeds.length === 0}
-      onClick={() => void store.refreshAll()}
-    >
-      {progress ? `Refreshing ${progress.done}/${progress.total}` : "Refresh all"}
-    </Button>
-  );
-});
+/** Mantine's default. The links are centered on the button, and not on the time below it. */
+const BUTTON_HEIGHT = 36;
 
 const RefreshError = observer(function RefreshError() {
   const { refresh } = useService(FeedStore).asyncStates;
-  return <ErrorAlert title="Couldn't refresh your feeds" error={refresh.error} onClose={() => refresh.clearError()} />;
+  return <ErrorAlert title="Couldn't check for new posts" error={refresh.error} onClose={() => refresh.clearError()} />;
 });
 
 export function AppLayout() {
-  const addFeed = useService(AddFeedStore);
   return (
     <Container size="md" py="md">
-      <Group component="header" justify="space-between" mb="md">
-        <Group component="nav">
+      <Group component="header" justify="space-between" align="flex-start" mb="md">
+        <Group component="nav" mih={BUTTON_HEIGHT}>
           {PAGES.map(({ address, name }) => (
             <Anchor key={address} component={NavLink} to={address} className={classes.navLink} fw={600}>
               {name}
             </Anchor>
           ))}
         </Group>
-        <Group gap="xs">
-          <RefreshButton />
-          <Button leftSection={<IconPlus size={16} />} onClick={() => addFeed.open()}>
-            Add feed
-          </Button>
-        </Group>
+        <RefreshStatus />
       </Group>
       <RefreshError />
       <main>

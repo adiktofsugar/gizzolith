@@ -36,7 +36,7 @@ test("add feeds, refresh, open, and manage a feed", async ({ page, expectToOpenL
   });
 
   await test.step("refresh picks up a new post", async () => {
-    await page.getByRole("button", { name: "Refresh all" }).click();
+    await page.getByRole("button", { name: "Check for new posts" }).click();
     await expect(postTitles(page)).toHaveText(["Winter mulch", "Compost basics", "Pruning roses"]);
   });
 
@@ -96,7 +96,7 @@ test("add feeds, refresh, open, and manage a feed", async ({ page, expectToOpenL
     await page.getByRole("button", { name: "Delete permanently" }).click();
     const feedContent = page.getByRole("region", { name: "Feed content" });
     await expect(feedContent).toContainText("(0 files)");
-    await page.getByRole("button", { name: "Refresh all" }).click();
+    await page.getByRole("button", { name: "Check for new posts" }).click();
     await expect(feedContent).toContainText(/\([1-9]\d* files?\)/);
   });
 });

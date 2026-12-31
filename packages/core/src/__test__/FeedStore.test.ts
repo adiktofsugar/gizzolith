@@ -1,3 +1,4 @@
+import { when } from "mobx";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeClock } from "../../test-support/FakeClock.ts";
 import { FakeContentFiles } from "../../test-support/FakeContentFiles.ts";
@@ -18,6 +19,7 @@ const BETA_URL = "https://b.example/feed";
 
 describe("FeedStore", () => {
   const startQueue = vi.fn();
+  let clock: FakeClock;
   let http: FakeHttp;
   let snapshots: FakeSnapshots;
   let library: Library;
@@ -30,7 +32,7 @@ describe("FeedStore", () => {
     http.pages.set(BETA_URL, { body: rssDocument("Beta", [{ title: "B1" }]) });
 
     const databases = await MigratedDatabases.create();
-    const clock = new FakeClock();
+    clock = new FakeClock();
     snapshots = new FakeSnapshots();
     library = new Library(databases.library, clock);
     const contents = new ContentCache(databases.cache, new FakeContentFiles(), clock);
@@ -58,13 +60,13 @@ describe("FeedStore", () => {
     http.unreachable.add(ALPHA_URL);
     http.pages.set(BETA_URL, { body: rssDocument("Beta", [{ title: "B1" }, { title: "B2" }]) });
 
-    await store.refreshAll();
+    await store.refreshAll({ retryFailed: true });
     expect(await postTitles()).toEqual(["A1", "B1", "B2"]);
     expect(store.feeds.map((feed) => feed.lastError)).toEqual(["could not connect", null]);
     expect(store.isRefreshing).toBe(false);
 
     http.unreachable.clear();
-    await store.refreshAll();
+    await store.refreshAll({ retryFailed: true });
     expect(store.feeds.map((feed) => feed.lastError)).toEqual([null, null]);
   });
 
@@ -72,10 +74,43 @@ describe("FeedStore", () => {
     await store.addFeed(ALPHA_URL);
     http.requests.length = 0;
     expect(startQueue).toHaveBeenLastCalledWith({ retryFailed: false });
-    await store.refreshAll();
+    await store.refreshAll({ retryFailed: true });
     expect(startQueue).toHaveBeenLastCalledWith({ retryFailed: true });
     expect(http.requests).toEqual([{ url: ALPHA_URL, headers: { "if-none-match": '"a1"' } }]);
     expect(snapshots.dailyCount).toBe(1);
+  });
+
+  it("knows when feeds last answered, whether or not they had changed", async () => {
+    expect(store.lastCheckedAt).toBeNull();
+    await store.addFeed(ALPHA_URL);
+    const addedAt = clock.time;
+    clock.time += 1000;
+    http.unreachable.add(ALPHA_URL);
+    await store.refreshAll({ retryFailed: false });
+    expect(store.lastCheckedAt).toBe(addedAt);
+
+    http.unreachable.clear();
+    await store.refreshAll({ retryFailed: false });
+    expect(store.lastCheckedAt).toBe(clock.time);
+  });
+
+  it("fetches feeds that are imported during a refresh", async () => {
+    await store.addFeed(BETA_URL);
+    const opml = new Blob([store.exportOpml()]);
+    await store.removeFeed(store.feeds[0]!.id);
+    await store.addFeed(ALPHA_URL);
+    http.pages.set(BETA_URL, { body: rssDocument("Beta", [{ title: "B1" }, { title: "B2" }]) });
+
+    const isImported = when(() => store.feeds.length === 2);
+    const get = http.get.bind(http);
+    vi.spyOn(http, "get").mockImplementationOnce(async (...request) => {
+      await isImported;
+      return get(...request);
+    });
+    const refreshing = store.refreshAll({ retryFailed: false });
+    await when(() => store.isRefreshing);
+    await Promise.all([refreshing, store.importOpml(opml)]);
+    expect(await postTitles()).toEqual(["A1", "B1", "B2"]);
   });
 
   it("moves a removed feed to the removed list until it's restored", async () => {

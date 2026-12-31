@@ -1,4 +1,5 @@
 import {
+  AddFeedStore,
   ContentQueue,
   FeedStore,
   InboxStore,
@@ -39,6 +40,7 @@ describe("HomePage", () => {
     const library = { listPosts, countPosts, findLastPrioritized: async () => lastPrioritized } as unknown as Library;
     const services = new Map<Token<unknown>, unknown>([
       [FeedStore, { revision: 0, feeds: [{ id: 1 }] }],
+      [AddFeedStore, {}],
       [ContentQueue, { finishedCount: 0, moveToFront: vi.fn() }],
       [InboxStore, new InboxStore(library, { now: () => NOW })],
       [PrioritizingStore, { start: startBatch }],

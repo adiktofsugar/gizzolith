@@ -2,6 +2,7 @@ import { FeedStore, InboxStore, PrioritizingStore } from "@feed-reader/core";
 import { Button, Group, Loader, Stack, Text, Title } from "@mantine/core";
 import { observer } from "mobx-react-lite";
 import { useNavigate } from "react-router";
+import { AddFeedButton } from "./AddFeedButton.tsx";
 import { DateRangePicker } from "./DateRangePicker.tsx";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { LoadStatus } from "./LoadStatus.tsx";
@@ -86,9 +87,10 @@ export const HomePage = observer(function HomePage() {
 
   if (feeds.feeds.length === 0) {
     return (
-      <Text c="dimmed" ta="center" py="xl">
-        Add a feed to get started.
-      </Text>
+      <Stack align="center" py="xl">
+        <Text c="dimmed">Add a feed to get started.</Text>
+        <AddFeedButton />
+      </Stack>
     );
   }
 
@@ -104,6 +106,9 @@ export const HomePage = observer(function HomePage() {
   if (!inbox.isLoaded) return loadStatus;
   return (
     <Stack gap="xl">
+      <Group>
+        <AddFeedButton />
+      </Group>
       <Stack component="section" aria-label="Inbox">
         <Group justify="space-between">
           <Title order={2}>Inbox</Title>

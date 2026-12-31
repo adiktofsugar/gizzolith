@@ -97,8 +97,8 @@ const SavedContent = observer(function SavedContent() {
           isRunning={deleteFeedContent.isLoading}
         >
           <Text>
-            Refreshing only brings back what feeds still have, which is usually just their latest posts. Older posts may
-            be left with nothing to read.
+            The next check for new posts only brings back what feeds still have, which is usually just their latest
+            posts. Older posts may be left with nothing to read.
           </Text>
           <Text>Your feeds, the list of posts, priorities, tags and history are kept.</Text>
         </ConfirmedButton>

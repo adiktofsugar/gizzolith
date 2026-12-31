@@ -4,6 +4,7 @@ import { ContentQueue } from "./ContentQueue.ts";
 import { FeedStore } from "./FeedStore.ts";
 import { LibrarySnapshots } from "./LibrarySnapshots.ts";
 import { Migrator } from "./Migrator.ts";
+import { RefreshSchedule } from "./RefreshSchedule.ts";
 
 @injectable()
 export class App {
@@ -13,6 +14,7 @@ export class App {
     private readonly feeds = inject(FeedStore),
     private readonly queue = inject(ContentQueue),
     private readonly addFeed = inject(AddFeedStore),
+    private readonly refreshSchedule = inject(RefreshSchedule),
   ) {}
 
   async start(): Promise<void> {
@@ -21,6 +23,7 @@ export class App {
     const loading = await this.feeds.load();
     if (!loading.isOk) throw loading.error;
     await this.queue.start({ retryFailed: false });
+    this.refreshSchedule.start();
     // Not awaited, because adding a feed can take a while and the dialog shows how it goes.
     void this.addFeed.startReceiving();
   }

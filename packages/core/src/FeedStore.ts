@@ -40,6 +40,9 @@ export class FeedStore {
     restoreFeed: new AsyncState(),
   };
 
+  /** Settles, without failing, once every refresh so far has finished. */
+  private latestRefresh: Promise<unknown> = Promise.resolve();
+
   constructor(
     private readonly library = inject(Library),
     private readonly fetcher = inject(FeedFetcher),
@@ -58,6 +61,12 @@ export class FeedStore {
 
   @computed get isRefreshing(): boolean {
     return this.refreshProgress !== null;
+  }
+
+  /** When a feed last answered, so it stays the same while there's no connection. */
+  @computed get lastCheckedAt(): number | null {
+    const times = this.feeds.map((feed) => feed.lastFetchedAt).filter((time) => time !== null);
+    return times.length === 0 ? null : Math.max(...times);
   }
 
   load(): Promise<Outcome<void>> {
@@ -82,10 +91,12 @@ export class FeedStore {
     return writeOpml(this.feeds);
   }
 
-  refreshAll(): Promise<Outcome<void>> {
+  /** `retryFailed` also tries again to prepare posts that failed. */
+  refreshAll({ retryFailed }: { retryFailed: boolean }): Promise<Outcome<void>> {
     return this.asyncStates.refresh.run(async () => {
       await this.snapshots.takeDaily();
-      await this.refresh(this.feeds);
+      if (this.isRefreshing) return;
+      await this.refresh(this.feeds, retryFailed);
     });
   }
 
@@ -146,12 +157,19 @@ export class FeedStore {
     }
 
     await flowResult(this.fetchFeeds());
-    await this.refresh(addedFeeds);
+    await this.refresh(addedFeeds, true);
     return addedFeeds.length;
   }
 
-  private async refresh(feeds: Feed[]): Promise<void> {
-    if (this.isRefreshing || feeds.length === 0) return;
+  /** Waits its turn, since feeds can be imported while the others are being refreshed. */
+  private refresh(feeds: Feed[], retryFailed: boolean): Promise<void> {
+    const refreshing = this.latestRefresh.then(() => this.fetchPosts(feeds, retryFailed));
+    this.latestRefresh = refreshing.catch(() => {});
+    return refreshing;
+  }
+
+  private async fetchPosts(feeds: Feed[], retryFailed: boolean): Promise<void> {
+    if (feeds.length === 0) return;
     this.setProgress({ done: 0, total: feeds.length });
     try {
       await pMap(feeds, (feed) => this.refreshOne(feed), { concurrency: CONCURRENT_FETCHES });
@@ -159,7 +177,7 @@ export class FeedStore {
       this.setProgress(null);
       await flowResult(this.fetchFeeds());
     }
-    await this.queue.start({ retryFailed: true });
+    await this.queue.start({ retryFailed });
   }
 
   private async refreshOne(feed: Feed): Promise<void> {
