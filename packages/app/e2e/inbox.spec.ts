@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { addFeed } from "./add-feed.ts";
 import { test } from "./app-test.ts";
 import { FIXTURE_ORIGIN } from "./fixture-sites.ts";
+import { takeScreenshot } from "./screenshots.ts";
 
 /** Leaves out the two whose content can't be had. */
 const ESSAY_COUNT = 6;
@@ -21,7 +22,7 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
   await addFeed(page, `${FIXTURE_ORIGIN}/essays/feed`);
   await expect(page.getByRole("heading", { name: `Prioritize ${ESSAY_COUNT} posts` })).toBeVisible();
   await expect(page.getByText("Couldn't get 2 posts from these dates.")).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath("inbox.png") });
+  await takeScreenshot(page, "inbox");
 
   await page.reload();
   await expect(page.getByRole("button", { name: "Start" })).toBeFocused();
@@ -31,7 +32,7 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
 
   await test.step("prioritize the first post as high", async () => {
     await expect(page.getByText(WORD_COUNT)).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath("priority.png") });
+    await takeScreenshot(page, "priority");
     await press(page, "ArrowUp");
     await expect(page.getByText(`2 of ${ESSAY_COUNT}`)).toBeVisible();
   });
@@ -60,7 +61,7 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await expect(high.getByRole("link", { name: firstTitle, exact: true })).toBeVisible();
     await expect(high.getByText(WORD_COUNT)).toBeVisible();
     await expect(page.getByRole("region", { name: "Mediocre" }).getByRole("listitem")).toHaveCount(ESSAY_COUNT - 1);
-    await page.screenshot({ path: test.info().outputPath("clear.png"), fullPage: true });
+    await takeScreenshot(page, "clear", { fullPage: true });
   });
 
   await test.step("lower a priority one step at a time", async () => {
@@ -78,14 +79,14 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await expect(row).toContainText("Failed");
     await row.getByRole("button", { name: "Why it failed: Unreliable" }).click();
     await expect(page.getByText("connection closed")).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath("failed.png") });
+    await takeScreenshot(page, "failed");
     await page.keyboard.press("Escape");
     await row.getByRole("button", { name: "Try again: Unreliable" }).click();
     await expect(row.getByText(WORD_COUNT)).toBeVisible();
     await page.getByRole("link", { name: "Home" }).click();
     await expect(page.getByText("1 post to prioritize")).toBeVisible();
     await expect(low.getByRole("link", { name: firstTitle, exact: true })).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath("one-to-prioritize.png"), fullPage: true });
+    await takeScreenshot(page, "one-to-prioritize", { fullPage: true });
     await page.getByRole("link", { name: "Posts", exact: true }).click();
     await page.getByRole("button", { name: "Done: Unreliable" }).click();
     await page.getByRole("button", { name: "Not done: Unreliable" }).waitFor();
@@ -95,7 +96,7 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await page.getByRole("link", { name: "History" }).click();
     const latest = page.getByRole("main").getByRole("listitem").first();
     await expect(latest).toContainText("Opened");
-    await page.screenshot({ path: test.info().outputPath("history.png") });
+    await takeScreenshot(page, "history");
   });
 
   await test.step("tag a post while reading, then find it by tag with how much was read", async () => {
@@ -107,14 +108,14 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await page.keyboard.press("Escape");
     await expect(page.getByRole("img", { name: "Page 1", exact: true })).toBeVisible();
     await page.waitForTimeout(1500);
-    await page.screenshot({ path: test.info().outputPath("display.png") });
+    await takeScreenshot(page, "display");
 
     await page.goto("/tags");
     await page.getByRole("link", { name: "yard work" }).click();
     const tagged = page.getByRole("main").getByRole("listitem");
     await expect(tagged).toHaveCount(1);
     await expect(tagged).toContainText("100% read");
-    await page.screenshot({ path: test.info().outputPath("tag.png") });
+    await takeScreenshot(page, "tag");
     await tagged.getByRole("link", { name: title }).click();
     await expect(page.getByText("yard work", { exact: true })).toBeVisible();
   });
@@ -127,7 +128,7 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await expect(mediocre).toHaveCount(ESSAY_COUNT - 2);
     await mediocre.first().getByRole("button", { name: /^Done/ }).click();
     await expect(mediocre).toHaveCount(ESSAY_COUNT - 3);
-    await page.screenshot({ path: test.info().outputPath("finished.png") });
+    await takeScreenshot(page, "finished");
   });
 
   await test.step("bring a finished post back from the history", async () => {
@@ -142,7 +143,7 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await expect(page.getByRole("tooltip", { name: "Raise priority" })).toBeVisible();
     await low.getByRole("button", { name: /^Clear priority/ }).click();
     await expect(page.getByText("1 post to prioritize")).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath("reading-list.png"), fullPage: true });
+    await takeScreenshot(page, "reading-list", { fullPage: true });
   });
 
   await test.step("select the rest in storage and clear their priority", async () => {
@@ -153,7 +154,7 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await expect(page.getByText("1 selected")).toBeVisible();
     await page.getByRole("button", { name: "Prioritized: Last 7 days" }).click();
     await expect(page.getByRole("button", { name: "Last 30 days" })).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath("storage.png"), fullPage: true });
+    await takeScreenshot(page, "storage", { fullPage: true });
     await page.getByRole("button", { name: "Last 30 days" }).click();
     await expect(page.getByRole("button", { name: "Prioritized: Last 30 days" })).toBeVisible();
     await expect(page.getByText("1 selected")).toBeHidden();
@@ -168,7 +169,7 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await page.getByRole("link", { name: "Storage" }).click();
     const lastPrioritized = page.getByRole("region", { name: "Last prioritized" });
     await expect(lastPrioritized).toContainText("Today at");
-    await page.screenshot({ path: test.info().outputPath("last-prioritized.png"), fullPage: true });
+    await takeScreenshot(page, "last-prioritized", { fullPage: true });
     await page.getByRole("button", { name: "Clear last prioritized" }).click();
     await expect(lastPrioritized).toContainText("Never");
     await page.getByRole("link", { name: "Home" }).click();
@@ -185,16 +186,16 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
 
     await page.getByRole("button", { name: "Inbox dates: Last 7 days" }).click();
     await expect(page.getByRole("button", { name: "Last 30 days" })).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath("dates.png") });
+    await takeScreenshot(page, "dates");
     await page.getByRole("button", { name: "Last 30 days" }).click();
     await expect(page.getByText("1 post to prioritize")).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath("compact.png") });
+    await takeScreenshot(page, "compact");
     await page.getByRole("button", { name: "Start" }).click();
     const olderTitle = await heading(page).innerText();
     await press(page, "w");
     await expect(page.getByText("You're all caught up!")).toBeVisible();
     await expect(page.getByRole("button", { name: "Inbox dates: Last 30 days" })).toBeVisible();
     await expect(high.getByRole("link", { name: olderTitle, exact: true })).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath("caught-up.png") });
+    await takeScreenshot(page, "caught-up");
   });
 });

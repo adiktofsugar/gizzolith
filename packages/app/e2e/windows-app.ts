@@ -18,17 +18,15 @@ function runPowerShell(script: string): void {
 }
 
 export function stopWindowsApp(): void {
-  // The webview's processes hold on to their files for a moment after the app is gone.
-  runPowerShell(`
-    $running = Get-Process ${PROGRAM} -ErrorAction SilentlyContinue
-    if ($running) { $running | Stop-Process -Force; Start-Sleep 2 }
-  `);
+  runPowerShell(`Get-Process ${PROGRAM} -ErrorAction SilentlyContinue | Stop-Process -Force`);
 }
 
 /** Starts it with an empty library. */
 export function startWindowsApp(): void {
-  stopWindowsApp();
+  // The webview's processes hold on to their files for a moment after the app is gone.
   runPowerShell(`
+    $running = Get-Process ${PROGRAM} -ErrorAction SilentlyContinue
+    if ($running) { $running | Stop-Process -Force; Start-Sleep 2 }
     foreach ($parent in $env:APPDATA, $env:LOCALAPPDATA) {
       $folder = Join-Path $parent '${APP_ID}'
       if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }

@@ -8,7 +8,9 @@
         "title": "Gizzolith end-to-end tests",
         "width": 1200,
         "height": 850,
-        "additionalBrowserArgs": "--remote-debugging-port=9333"
+        "visible": false,
+        "focus": false,
+        "additionalBrowserArgs": "--remote-debugging-port=9333 --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-renderer-backgrounding --disable-background-timer-throttling"
       }
     ]
   }

@@ -12,10 +12,13 @@ const FORWARD_SCRIPT = `
 /**
  * Makes a port on Windows reachable from WSL, whose default networking only works the other way around.
  * Each connection goes through its own Node process on Windows.
+ *
+ * The ports have to differ. WSL also listens on Windows to any port that's open here, so the tunnel would take the
+ * app's port and connect to itself.
  */
-export function openWindowsTunnel(port: number): Promise<void> {
+export function openWindowsTunnel(windowsPort: number, localPort: number): Promise<void> {
   function forward(connection: Socket): void {
-    const windowsSide = spawn("node.exe", ["-e", FORWARD_SCRIPT, String(port)], { stdio: ["pipe", "pipe", "inherit"] });
+    const windowsSide = spawn("node.exe", ["-e", FORWARD_SCRIPT, String(windowsPort)], { stdio: ["pipe", "pipe", "inherit"] });
     connection.pipe(windowsSide.stdin);
     windowsSide.stdout.pipe(connection);
     connection.on("error", () => windowsSide.kill());
@@ -28,6 +31,6 @@ export function openWindowsTunnel(port: number): Promise<void> {
   server.unref();
   return new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(port, "127.0.0.1", resolve);
+    server.listen(localPort, "127.0.0.1", resolve);
   });
 }

@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { addFeed } from "./add-feed.ts";
 import { test } from "./app-test.ts";
 import { FIXTURE_ORIGIN } from "./fixture-sites.ts";
+import { takeScreenshot } from "./screenshots.ts";
 
 function postTitles(page: Page) {
   return page.getByRole("main").getByRole("listitem").locator("a").filter({ hasText: /roses|Compost|mulch|bread/ });
@@ -71,13 +72,13 @@ test("add feeds, refresh, filter, open, and manage a feed", async ({ page, expec
     await expect(removedFeeds).toBeHidden();
     await page.getByRole("link", { name: "Posts" }).click();
     await expect(postTitles(page)).toHaveCount(4);
-    await page.screenshot({ path: test.info().outputPath("posts.png") });
+    await takeScreenshot(page, "posts");
   });
 
   await test.step("see how much space saved content takes", async () => {
     await page.getByRole("link", { name: "Storage" }).click();
     await expect(page.getByRole("region", { name: "Feed content" })).toContainText(/[1-9]\d* files?/);
-    await page.screenshot({ path: test.info().outputPath("storage.png") });
+    await takeScreenshot(page, "storage");
   });
 
   await test.step("empty the cache, then read a post that has to be downloaded again", async () => {

@@ -36,11 +36,9 @@ The commands that start with `tauri` in `packages/app/package.json` take Tauri's
   app.
 - `pnpm dev:android` passes `--host 127.0.0.1` so that a device loads the page through adb. Otherwise Tauri uses this
   computer's network address, which a phone can't reach when that's WSL's.
-- `pnpm test:e2e` has its own identifier, so it doesn't touch an installed copy or its library. `pnpm test:e2e:android`
-  **erases the app's library** on the emulator, and refuses to use a real device.
-- The end-to-end tests open real links and images, so expect a few browser tabs and an image viewer. There are none for
-  Linux, because Playwright can't control its webview.
 
 [docs/packages.md](docs/packages.md) explains what each package is for.
+
+[docs/tests.md](docs/tests.md) explains how the unit and end-to-end tests work.
 
 [docs/packaging.md](docs/packaging.md) is about making installers, and where the app keeps its data.

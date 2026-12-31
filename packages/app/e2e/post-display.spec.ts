@@ -3,9 +3,12 @@ import { HEADER_HEIGHT } from "../src/display/header-height.ts";
 import { addFeed } from "./add-feed.ts";
 import { test } from "./app-test.ts";
 import { FIXTURE_ORIGIN, LIBRARY_PDF, LIBRARY_PDF_PAGES } from "./fixture-sites.ts";
+import { takeScreenshot } from "./screenshots.ts";
 
 const PDF_PAGE_WIDTH = 612;
 const BELOW_HEADER = HEADER_HEIGHT + 10;
+/** Playwright would wait up to a second between turns of the wheel. */
+const SCROLL_RETRIES = { intervals: [100] };
 
 /** Playwright only knows the size of windows it opened itself. */
 function windowHeight(page: Page): Promise<number> {
@@ -64,8 +67,7 @@ test("read the web page when the feed only has a teaser, or switch to the feed's
   const useSite = page.getByRole("menuitem", { name: "Use site content" });
   await options.click();
   await expect(useSite).toBeDisabled();
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: test.info().outputPath("menu.png") });
+  await takeScreenshot(page, "menu");
   await useFeed.click();
   await expect(article).toContainText("Read more");
 
@@ -88,7 +90,7 @@ test("say why a post can't be shown, which its feed's version can replace", asyn
   await openPost(page, "Damaged paper");
   const problem = page.getByRole("alert").filter({ hasText: "Couldn't get this post's content" });
   await expect(problem).toContainText("The file is damaged or incomplete");
-  await page.screenshot({ path: test.info().outputPath("problem.png") });
+  await takeScreenshot(page, "problem");
   await problem.getByRole("button", { name: "Try again" }).click();
   await expect(problem).toContainText("The file is damaged or incomplete");
 
@@ -134,7 +136,7 @@ test("scroll through a PDF, and open the original of a tapped word", async ({ pa
   await expect(async () => {
     await page.mouse.wheel(0, 1500);
     await expect(lastPage).toBeInViewport({ timeout: 200 });
-  }).toPass();
+  }).toPass(SCROLL_RETRIES);
   await expect(page.getByRole("img", { name: "Page 1", exact: true })).toBeHidden();
 
   const firstWord = LIBRARY_PDF.words[0]!;
@@ -144,7 +146,7 @@ test("scroll through a PDF, and open the original of a tapped word", async ({ pa
 
   await peekToggle.click();
   await expect(peekToggle).toHaveAttribute("aria-pressed", "true");
-  await page.screenshot({ path: test.info().outputPath("peek-mode.png") });
+  await takeScreenshot(page, "peek-mode");
   await lastPage.click({ position: { x: 10, y: 5 } });
   await expect(page.getByRole("dialog")).toContainText(`Page ${LIBRARY_PDF_PAGES}: ${firstWord.text}`);
   const highlight = page.getByTestId("Original page highlight");
@@ -160,14 +162,14 @@ test("read a footnote in a PDF, and see it on the original page", async ({ page 
   await openPost(page, "Annotated paper");
   const marker = page.getByRole("button", { name: "Footnote 1" });
   await expect(marker).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath("marker.png") });
+  await takeScreenshot(page, "marker");
 
   await marker.click();
   const drawer = page.getByRole("dialog", { name: "Footnote 1" });
   await expect(drawer).toContainText("Mostly oak. See https://trees.example/oak for how to tell.");
   await expect(drawer.getByRole("link")).toHaveAttribute("href", "https://trees.example/oak");
   await expect(drawer).toBeInViewport({ ratio: 1 });
-  await page.screenshot({ path: test.info().outputPath("footnote.png") });
+  await takeScreenshot(page, "footnote");
 
   await drawer.getByRole("button", { name: "See original" }).click();
   await expect(page.getByRole("dialog", { name: "Page 1: Footnote 1" })).toBeVisible();
@@ -178,7 +180,7 @@ test("read what a PDF cites when it has no links, and step through a range", asy
   await openPost(page, "Citing paper");
   const marks = page.getByRole("button", { name: "Reference 1", exact: true });
   await expect(marks).toHaveCount(2);
-  await page.screenshot({ path: test.info().outputPath("marks.png") });
+  await takeScreenshot(page, "marks");
 
   await marks.first().click();
   const single = page.getByRole("dialog", { name: "Reference 1", exact: true });
@@ -202,7 +204,7 @@ test("read what a PDF cites when it has no links, and step through a range", asy
   await expect(last.getByText("Storms and gardens")).toBeHidden();
   await expect(next).toBeDisabled();
   expect(await next.boundingBox()).toEqual(nextBefore);
-  await page.screenshot({ path: test.info().outputPath("last-of-range.png") });
+  await takeScreenshot(page, "last-of-range");
   await previous.click();
   await page.getByRole("button", { name: "See original" }).click();
   await expect(page.getByRole("dialog", { name: "Page 1: Reference 2" })).toBeVisible();
@@ -226,7 +228,7 @@ test("find the PDF settings that are rarely needed under Advanced", async ({ pag
   await expect(columns).toBeVisible();
   await expect(page.getByRole("slider", { name: "Margin" })).toBeVisible();
   await page.waitForTimeout(300);
-  await page.screenshot({ path: test.info().outputPath("advanced.png") });
+  await takeScreenshot(page, "advanced");
   const settings = (await page.getByRole("dialog").boundingBox())!;
   expect(settings.y + settings.height).toBeLessThanOrEqual(await windowHeight(page));
 
@@ -242,7 +244,7 @@ test("keep the place in a PDF when the text size changes", async ({ page }) => {
     await page.mouse.wheel(0, 300);
     const box = await secondPage.boundingBox({ timeout: 200 });
     expect(box!.y).toBeLessThan(-300);
-  }).toPass();
+  }).toPass(SCROLL_RETRIES);
   await page.waitForTimeout(500);
 
   await page.getByRole("button", { name: "Peek at original" }).click();
@@ -278,7 +280,7 @@ test("remember how much of a post was read", async ({ page }) => {
   await expect(async () => {
     await page.mouse.wheel(0, 1500);
     await expect(done).toBeInViewport({ timeout: 200 });
-  }).toPass();
+  }).toPass(SCROLL_RETRIES);
   // Leaving straight away still counts what was scrolled past.
   await page.getByRole("link", { name: "Back to posts" }).click();
   await expect(row).toContainText("100% read");
@@ -307,11 +309,11 @@ test("keep tags and the percentage in view while reading", async ({ page }) => {
   await expect.poll(percent).toBeGreaterThan(atStart);
   await expect(footer).toBeInViewport({ ratio: 1 });
   await expect(footer).not.toHaveAttribute("data-at-end");
-  await page.screenshot({ path: test.info().outputPath("reading.png") });
+  await takeScreenshot(page, "reading");
   await tags.fill("leaves");
   await tags.press("Enter");
   await expect(footer.getByText("leaves", { exact: true })).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath("footer.png") });
+  await takeScreenshot(page, "footer");
 
   const done = page.getByRole("button", { name: "Done: Full essay" });
   await tags.blur();
@@ -326,7 +328,7 @@ test("keep tags and the percentage in view while reading", async ({ page }) => {
   await expect(footer).toHaveAttribute("data-at-end");
   await expect(page.getByRole("link", { name: "Back to posts" })).toBeInViewport();
   await done.hover();
-  await page.screenshot({ path: test.info().outputPath("end.png") });
+  await takeScreenshot(page, "end");
 });
 
 for (const title of ["Paper", "Annotated paper"]) {
@@ -339,9 +341,11 @@ for (const title of ["Paper", "Annotated paper"]) {
       await page.mouse.wheel(0, 1500);
       await expect(reset).toBeInViewport({ timeout: 200 });
       await expect(footer).toContainText("100% read", { timeout: 200 });
-    }).toPass();
-    await page.screenshot({ path: test.info().outputPath("reset.png") });
+    }).toPass(SCROLL_RETRIES);
+    await takeScreenshot(page, "reset");
 
+    // The last turn of the wheel is still being smoothed out, which would move the page again after the reset.
+    await page.waitForTimeout(600);
     await reset.click();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     // Long enough for the view to be measured again, and saved.
