@@ -74,7 +74,8 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
   });
 
   await test.step("see why a post failed, and try again from the list", async () => {
-    await page.getByRole("link", { name: "Posts", exact: true }).click();
+    await page.getByRole("link", { name: "Feeds", exact: true }).click();
+    await page.getByRole("link", { name: "Essays", exact: true }).click();
     const row = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Unreliable", exact: true }) });
     await expect(row).toContainText("Failed");
     await row.getByRole("button", { name: "Why it failed: Unreliable" }).click();
@@ -87,7 +88,8 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await expect(page.getByText("1 post to prioritize")).toBeVisible();
     await expect(low.getByRole("link", { name: firstTitle, exact: true })).toBeVisible();
     await takeScreenshot(page, "one-to-prioritize", { fullPage: true });
-    await page.getByRole("link", { name: "Posts", exact: true }).click();
+    await page.getByRole("link", { name: "Feeds", exact: true }).click();
+    await page.getByRole("link", { name: "Essays", exact: true }).click();
     await page.getByRole("button", { name: "Done: Unreliable" }).click();
     await page.getByRole("button", { name: "Not done: Unreliable" }).waitFor();
   });
@@ -99,7 +101,7 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await takeScreenshot(page, "history");
   });
 
-  await test.step("tag a post while reading, then find it by tag with how much was read", async () => {
+  await test.step("tag a post while reading, then find it in the history with how much was read", async () => {
     await page.getByRole("main").getByRole("link", { name: openedTitle, exact: true }).click();
     const title = await heading(page).first().innerText();
     await page.getByRole("combobox", { name: "Tags" }).fill("Yard Work");
@@ -110,13 +112,11 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await page.waitForTimeout(1500);
     await takeScreenshot(page, "display");
 
-    await page.goto("/tags");
-    await page.getByRole("link", { name: "yard work" }).click();
-    const tagged = page.getByRole("main").getByRole("listitem");
-    await expect(tagged).toHaveCount(1);
+    await page.goto("/history");
+    const titleLink = page.getByRole("link", { name: title, exact: true });
+    const tagged = page.getByRole("main").getByRole("listitem").filter({ has: titleLink });
     await expect(tagged).toContainText("100% read");
-    await takeScreenshot(page, "tag");
-    await tagged.getByRole("link", { name: title }).click();
+    await titleLink.click();
     await expect(page.getByText("yard work", { exact: true })).toBeVisible();
   });
 

@@ -2,21 +2,18 @@ import { AddFeedStore, FeedStore } from "@feed-reader/core";
 import { Anchor, Button, Container, Group } from "@mantine/core";
 import { IconPlus, IconRefresh } from "@tabler/icons-react";
 import { observer } from "mobx-react-lite";
-import { Link, Route, Routes } from "react-router";
+import { NavLink, Route, Routes } from "react-router";
 import { StoragePage } from "../storage/StoragePage.tsx";
-import { AllPostsPage } from "./AllPostsPage.tsx";
+import classes from "./AppLayout.module.css";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { FeedPage } from "./FeedPage.tsx";
 import { FeedsPage } from "./FeedsPage.tsx";
 import { HistoryPage } from "./HistoryPage.tsx";
 import { HomePage } from "./HomePage.tsx";
-import { TagPage, TagsPage } from "./TagsPage.tsx";
 import { useService } from "./hooks.ts";
 
 const PAGES = [
   { address: "/", name: "Home" },
-  { address: "/tags", name: "Tags" },
-  { address: "/posts", name: "Posts" },
   { address: "/history", name: "History" },
   { address: "/feeds", name: "Feeds" },
   { address: "/storage", name: "Storage" },
@@ -49,7 +46,7 @@ export function AppLayout() {
       <Group component="header" justify="space-between" mb="md">
         <Group component="nav">
           {PAGES.map(({ address, name }) => (
-            <Anchor key={address} component={Link} to={address} fw={600}>
+            <Anchor key={address} component={NavLink} to={address} className={classes.navLink} fw={600}>
               {name}
             </Anchor>
           ))}
@@ -65,9 +62,6 @@ export function AppLayout() {
       <main>
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="/tags" element={<TagsPage />} />
-          <Route path="/tags/:tag" element={<TagPage />} />
-          <Route path="/posts" element={<AllPostsPage />} />
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/feeds" element={<FeedsPage />} />
           <Route path="/feeds/:feedId" element={<FeedPage />} />

@@ -16,15 +16,16 @@ function windowHeight(page: Page): Promise<number> {
 }
 
 async function openPost(page: Page, title: string): Promise<void> {
-  await page.goto("/posts");
-  const link = page.getByRole("link", { name: title, exact: true });
+  await page.goto("/feeds");
+  const feedLink = page.getByRole("main").getByRole("link", { name: "Essays", exact: true });
   const loadedList = page.getByRole("main").getByRole("listitem").first();
   await expect(loadedList.or(page.getByText("Add a feed to get started."))).toBeVisible();
   // An earlier test may have added it.
-  if (!(await link.isVisible())) {
+  if (!(await feedLink.isVisible())) {
     await addFeed(page, `${FIXTURE_ORIGIN}/essays/feed`);
   }
-  await link.click();
+  await feedLink.click();
+  await page.getByRole("link", { name: title, exact: true }).click();
   await expect(page.getByRole("heading", { name: title, level: 1 }).first()).toBeVisible();
 }
 

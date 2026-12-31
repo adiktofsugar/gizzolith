@@ -1,7 +1,7 @@
 import { FeedStore, InboxStore, PrioritizingStore } from "@feed-reader/core";
-import { Anchor, Button, Group, Loader, Stack, Text, Title } from "@mantine/core";
+import { Button, Group, Loader, Stack, Text, Title } from "@mantine/core";
 import { observer } from "mobx-react-lite";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { DateRangePicker } from "./DateRangePicker.tsx";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { LoadStatus } from "./LoadStatus.tsx";
@@ -22,12 +22,7 @@ const UnreadyPosts = observer(function UnreadyPosts() {
         </Group>
       )}
       {failedCount > 0 && (
-        <Text c="dimmed">
-          Couldn't get {describePostCount(failedCount)} from these dates.{" "}
-          <Anchor component={Link} to="/posts">
-            See all posts
-          </Anchor>
-        </Text>
+        <Text c="dimmed">Couldn't get {describePostCount(failedCount)} from these dates.</Text>
       )}
     </>
   );
