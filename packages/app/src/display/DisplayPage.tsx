@@ -1,4 +1,4 @@
-import type { PostDetails } from "@feed-reader/core";
+import { type DisplayStore, DisplayStoreFactory, type PostDetails } from "@feed-reader/core";
 import { ActionIcon, Anchor, Button, Container, Group, Menu, Stack, Text, Title } from "@mantine/core";
 import { IconArrowUpRight, IconDots, IconRotate } from "@tabler/icons-react";
 import { observer } from "mobx-react-lite";
@@ -13,7 +13,6 @@ import { ContentMenuItems } from "./ContentMenuItems.tsx";
 import { ContentProgress } from "./ContentProgress.tsx";
 import { DisplayFooter } from "./DisplayFooter.tsx";
 import classes from "./DisplayPage.module.css";
-import { type DisplayStore, DisplayStoreFactory } from "./DisplayStore.ts";
 import { HEADER_HEIGHT } from "./header-height.ts";
 import { NativeArticle } from "./NativeArticle.tsx";
 

@@ -1,8 +1,8 @@
 import type { Mention, PdfReferences } from "@feed-reader/pdf-references";
 import { centerOf, PdfFile, ReflowEngine } from "@feed-reader/reader-engine";
 import { beforeEach, expect, test, vi } from "vitest";
-import { ColoredWordsPdf } from "../../../../reader-engine/test-support/ColoredWordsPdf.ts";
-import { footnotePdf } from "../../../../reader-engine/test-support/FootnotePdf.ts";
+import { ColoredWordsPdf } from "../../../reader-engine/test-support/ColoredWordsPdf.ts";
+import { footnotePdf } from "../../../reader-engine/test-support/FootnotePdf.ts";
 import { PdfReaderStore, type ReferenceFinder } from "../PdfReaderStore.ts";
 
 const { pdf, words } = new ColoredWordsPdf([54, 318], 240, 4);

@@ -5,7 +5,8 @@
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./pdf": "./src/pdf.ts"
   },
   "scripts": {
     "check": "wireit",
@@ -17,21 +18,37 @@
       "files": [
         "src/**",
         "test-support/**",
+        "../reader-engine/src/**",
+        "../pdf-references/src/**",
+        "../reader-engine/test-support/**",
         "tsconfig*.json",
         "../../tsconfig.base.json"
       ],
-      "output": []
+      "output": [],
+      "dependencies": [
+        "../reader-engine:build",
+        "../pdf-references:build"
+      ]
     },
     "test": {
       "command": "vitest run",
       "files": [
         "src/**",
-        "test-support/**"
+        "test-support/**",
+        "../reader-engine/src/**",
+        "../pdf-references/src/**",
+        "../reader-engine/test-support/**"
       ],
-      "output": []
+      "output": [],
+      "dependencies": [
+        "../reader-engine:build",
+        "../pdf-references:build"
+      ]
     }
   },
   "dependencies": {
+    "@feed-reader/pdf-references": "workspace:*",
+    "@feed-reader/reader-engine": "workspace:*",
     "@needle-di/core": "^1.2.1",
     "@noble/hashes": "^2.5.1",
     "domutils": "^4.1.2",

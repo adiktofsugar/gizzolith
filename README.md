@@ -41,4 +41,6 @@ The commands that start with `tauri` in `packages/app/package.json` take Tauri's
 - The end-to-end tests open real links and images, so expect a few browser tabs and an image viewer. There are none for
   Linux, because Playwright can't control its webview.
 
+[docs/packages.md](docs/packages.md) explains what each package is for.
+
 [docs/packaging.md](docs/packaging.md) is about making installers, and where the app keeps its data.

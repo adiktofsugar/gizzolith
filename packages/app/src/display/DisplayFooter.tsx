@@ -1,11 +1,10 @@
-import type { PostDetails } from "@feed-reader/core";
+import type { DisplayStore, PostDetails } from "@feed-reader/core";
 import { Container, Group, Text } from "@mantine/core";
 import { useInViewport } from "@mantine/hooks";
 import { observer } from "mobx-react-lite";
 import { useEffect } from "react";
 import { reportError } from "../ui/hooks.ts";
 import classes from "./DisplayPage.module.css";
-import type { DisplayStore } from "./DisplayStore.ts";
 import { TagEditor } from "./TagEditor.tsx";
 
 const SCROLL_PAUSE_MS = 500;

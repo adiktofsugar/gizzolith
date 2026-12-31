@@ -20,3 +20,11 @@ declare class TextDecoder {
 declare class TextEncoder {
   encode(input: string): Uint8Array;
 }
+
+declare const console: {
+  error(...details: unknown[]): void;
+};
+
+declare function setTimeout(callback: () => void, delayMs?: number): unknown;
+
+declare function structuredClone<Value>(value: Value): Value;

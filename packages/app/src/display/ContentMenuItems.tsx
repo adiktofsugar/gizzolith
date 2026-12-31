@@ -1,7 +1,6 @@
-import type { ContentSource } from "@feed-reader/core";
+import type { ContentSource, DisplayStore } from "@feed-reader/core";
 import { Menu } from "@mantine/core";
 import { observer } from "mobx-react-lite";
-import type { DisplayStore } from "./DisplayStore.ts";
 
 const SOURCE_ACTIONS: [source: ContentSource, name: string][] = [
   ["feed", "Use feed content"],

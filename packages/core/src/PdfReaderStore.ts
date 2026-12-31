@@ -22,10 +22,11 @@ import {
   sourceZoom,
   squaredDistanceToBox,
 } from "@feed-reader/reader-engine";
-import { mobxFlow } from "@feed-reader/core";
-import { injectable } from "@needle-di/core";
+import { inject, injectable } from "@needle-di/core";
 import { action, flow, flowResult, observable, observableRef } from "mobx";
-import { createBrowserDocumentWorker } from "./browser-document-worker.ts";
+import { DocumentWorkers } from "./DocumentWorkers.ts";
+import { letBrowserCatchUp } from "./let-browser-catch-up.ts";
+import { mobxFlow } from "./mobx-flow.ts";
 
 /** A place in the document that stays the same however the text is laid out. */
 export interface PdfPlace {
@@ -70,10 +71,6 @@ function wordAt(words: PageWord[], point: Point): PageWord | undefined {
   };
   const nearestFirst = containing.sort((a, b) => distanceToCenter(a) - distanceToCenter(b));
   return nearestFirst[0];
-}
-
-function letBrowserCatchUp(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve));
 }
 
 export class PdfReaderStore {
@@ -267,11 +264,13 @@ export class PdfReaderStore {
 export class PdfReaderStoreFactory {
   #engine: Promise<ReflowEngine> | null = null;
 
+  constructor(private readonly workers = inject(DocumentWorkers)) {}
+
   async create(contents: Uint8Array): Promise<PdfReaderStore> {
     this.#engine ??= ReflowEngine.load();
     const engine = await this.#engine;
     const file = new PdfFile(contents);
-    const starting = createBrowserDocumentWorker();
+    const starting = this.workers.start();
     return new PdfReaderStore(engine, file, {
       find: async () => readReferences(await (await starting).readStructuredText(contents)),
       // A failure to start is reported by `find`.

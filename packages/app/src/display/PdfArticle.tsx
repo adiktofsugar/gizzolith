@@ -10,7 +10,7 @@ import { LinkOpener } from "../platform/LinkOpener.ts";
 import { useService } from "../ui/hooks.ts";
 import { PageCanvas, placeOnImage } from "./PageCanvas.tsx";
 import classes from "./PdfArticle.module.css";
-import { type PdfPlace, type PdfReaderStore, PdfReaderStoreFactory } from "./PdfReaderStore.ts";
+import { type PdfPlace, type PdfReaderStore, PdfReaderStoreFactory } from "@feed-reader/core/pdf";
 import { PdfSettings } from "./PdfSettings.tsx";
 import { describeReference, type OpenReference, ReferenceDrawer } from "./ReferenceDrawer.tsx";
 import { HEADER_HEIGHT } from "./header-height.ts";

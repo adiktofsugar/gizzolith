@@ -6,6 +6,7 @@ import type { ContentKey } from "./ContentFiles.ts";
 import { ContentReader } from "./ContentReader.ts";
 import { ImageFetcher } from "./ImageFetcher.ts";
 import { Library, type ReadyContent } from "./Library.ts";
+import { PdfTextReader } from "./PdfTextReader.ts";
 import { describeError } from "./plain-text.ts";
 import type { ContentSource, PreparationStage, SavedContent } from "./post-content.ts";
 import { SiteUnreachableError } from "./site-request.ts";
@@ -58,6 +59,7 @@ export class MainContent {
     private readonly contents = inject(ContentCache),
     private readonly fetcher = inject(ArticleFetcher),
     private readonly reader = inject(ContentReader),
+    private readonly pdfReader = inject(PdfTextReader),
     private readonly imageFetcher = inject(ImageFetcher),
   ) {}
 
@@ -215,7 +217,7 @@ export class MainContent {
   }
 
   private async readText(body: ContentBody): Promise<string> {
-    return body.kind === "pdf" ? this.reader.pdfToText(body.contents) : this.reader.htmlToText(body.html);
+    return body.kind === "pdf" ? this.pdfReader.read(body.contents) : this.reader.htmlToText(body.html);
   }
 
   private countWords(html: string): number {

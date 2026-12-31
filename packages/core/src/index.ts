@@ -1,9 +1,8 @@
 export { AddFeedStore } from "./AddFeedStore.ts";
 export { App } from "./App.ts";
 export { ArticleFetcher } from "./ArticleFetcher.ts";
-export { AsyncState, type Outcome } from "./AsyncState.ts";
+export { AsyncState } from "./AsyncState.ts";
 export {
-  type ContentBody,
   ContentCache,
   type ContentUsage,
   type LimitedSpace,
@@ -13,17 +12,18 @@ export {
 export { type ContentFileName, ContentFiles, type ContentKey, type ImageFileName } from "./ContentFiles.ts";
 export { ContentQueue } from "./ContentQueue.ts";
 export { ContentReader } from "./ContentReader.ts";
-export { type LoadedContent, MainContent, type PostSource } from "./MainContent.ts";
 export { type ContentSource, type ContentState, type SavedContent } from "./post-content.ts";
-export { mobxFlow } from "./mobx-flow.ts";
 export { findWords } from "./word-count.ts";
 export { CacheDatabase, Database, LibraryDatabase, type SqlRow, type SqlStatement, type SqlValue } from "./Database.ts";
+export { type DisplayStore, DisplayStoreFactory } from "./DisplayStore.ts";
+export { DocumentWorkers } from "./DocumentWorkers.ts";
 export { FeedStore, type RefreshProgress } from "./FeedStore.ts";
 export { HostPlatform, type Platform } from "./HostPlatform.ts";
 export { DEFAULT_FETCH_TIMEOUT_MS, type FetchOptions, HttpFetcher } from "./HttpFetcher.ts";
 export { HttpResponse, type HttpResponseDetails } from "./HttpResponse.ts";
 export { type Feed, Library, type Post, type PostDetails, type PostFilter, type TagCount } from "./Library.ts";
 export { type DateRange, findTimeSpan, LAST_WEEK } from "./date-range.ts";
+export { ImageAddresses } from "./ImageAddresses.ts";
 export { InboxStore } from "./InboxStore.ts";
 export { type Priority, PRIORITIES, lowerPriority, raisePriority } from "./priority.ts";
 export { PrioritizingStore } from "./PrioritizingStore.ts";

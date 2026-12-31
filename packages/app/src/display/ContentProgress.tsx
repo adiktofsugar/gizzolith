@@ -1,7 +1,6 @@
-import type { ContentState } from "@feed-reader/core";
+import type { ContentState, DisplayStore } from "@feed-reader/core";
 import { Alert, Button, Group, Loader, Stack, Text } from "@mantine/core";
 import { observer } from "mobx-react-lite";
-import type { DisplayStore } from "./DisplayStore.ts";
 
 const PROGRESS_DETAILS: Record<Exclude<ContentState["status"], "failed">, string> = {
   pending: "Waiting to get this post's content",

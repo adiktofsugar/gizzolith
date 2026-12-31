@@ -2,7 +2,7 @@ import type { ContentReader } from "../src/ContentReader.ts";
 import { htmlToText } from "../src/plain-text.ts";
 import { findWords } from "../src/word-count.ts";
 
-/** Takes HTML as already clean, and everything in a PDF after its signature as its text. */
+/** Takes HTML as already clean. */
 export class FakeContentReader implements ContentReader {
   cleanFeedContent(html: string): string {
     return html;
@@ -31,11 +31,5 @@ export class FakeContentReader implements ContentReader {
 
   htmlToText(html: string): string {
     return htmlToText(html);
-  }
-
-  async pdfToText(contents: Uint8Array): Promise<string> {
-    const text = new TextDecoder().decode(contents).replace("%PDF-", "");
-    if (text === "damaged") throw new Error("The file is damaged or incomplete");
-    return text;
   }
 }

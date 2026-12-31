@@ -3,6 +3,7 @@ import { FakeClock } from "../../test-support/FakeClock.ts";
 import { FakeContentFiles } from "../../test-support/FakeContentFiles.ts";
 import { FakeContentReader } from "../../test-support/FakeContentReader.ts";
 import { FakeHttp } from "../../test-support/FakeHttp.ts";
+import { FakePdfTextReader } from "../../test-support/FakePdfTextReader.ts";
 import { MigratedDatabases } from "../../test-support/MigratedDatabases.ts";
 import { sampleFeed, samplePost } from "../../test-support/sample-feeds.ts";
 import { ArticleFetcher } from "../ArticleFetcher.ts";
@@ -29,7 +30,14 @@ describe("MainContent", () => {
     http = new FakeHttp();
     library = new Library(databases.library, clock);
     contents = new ContentCache(databases.cache, new FakeContentFiles(), clock);
-    mainContent = new MainContent(library, contents, new ArticleFetcher(http), new FakeContentReader(), new ImageFetcher(http));
+    mainContent = new MainContent(
+      library,
+      contents,
+      new ArticleFetcher(http),
+      new FakeContentReader(),
+      new FakePdfTextReader(),
+      new ImageFetcher(http),
+    );
   });
 
   async function addPost(html: string | null, url: string | null = POST_URL): Promise<PostDetails> {

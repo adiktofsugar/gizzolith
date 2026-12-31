@@ -1,8 +1,5 @@
 import { PdfFile } from "@feed-reader/reader-engine";
-
-function letBrowserCatchUp(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve));
-}
+import { letBrowserCatchUp } from "./let-browser-catch-up.ts";
 
 /** Empty for a scan without a text layer. */
 export async function readPdfText(contents: Uint8Array): Promise<string> {

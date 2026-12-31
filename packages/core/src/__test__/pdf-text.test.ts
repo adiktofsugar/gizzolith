@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { ColoredWordsPdf } from "../../../../reader-engine/test-support/ColoredWordsPdf.ts";
+import { ColoredWordsPdf } from "../../../reader-engine/test-support/ColoredWordsPdf.ts";
 import { readPdfText } from "../pdf-text.ts";
 
 const PAGES = 6;

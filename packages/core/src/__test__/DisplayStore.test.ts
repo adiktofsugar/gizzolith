@@ -1,17 +1,13 @@
-import {
-  type ContentQueue,
-  type ContentReader,
-  type ContentState,
-  type Library,
-  type LoadedContent,
-  type MainContent,
-  type PostDetails,
-  type PostEditor,
-} from "@feed-reader/core";
 import { observable, runInAction } from "mobx";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ContentQueue } from "../ContentQueue.ts";
+import type { ContentReader } from "../ContentReader.ts";
 import { DisplayStore } from "../DisplayStore.ts";
 import type { ImageAddresses } from "../ImageAddresses.ts";
+import type { Library, PostDetails } from "../Library.ts";
+import type { LoadedContent, MainContent } from "../MainContent.ts";
+import type { ContentState } from "../post-content.ts";
+import type { PostEditor } from "../PostEditor.ts";
 
 const POST: PostDetails = {
   id: 1,

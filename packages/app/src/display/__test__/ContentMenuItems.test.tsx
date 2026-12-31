@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { MockServiceProvider } from "../../../test-support/MockServiceProvider.tsx";
 import { ContentMenuItems } from "../ContentMenuItems.tsx";
-import type { DisplayStore } from "../DisplayStore.ts";
+import type { DisplayStore } from "@feed-reader/core";
 
 it.each([
   ["the feed's version is shown", "feed", ["feed", "site"], [true, false]],

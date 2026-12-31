@@ -33,10 +33,4 @@ export class BrowserContentReader implements ContentReader {
   htmlToText(html: string): string {
     return this.cleaner.toText(html);
   }
-
-  async pdfToText(contents: Uint8Array): Promise<string> {
-    // MuPDF is a 10 MB download that most posts don't need.
-    const { readPdfText } = await import("./pdf-text.ts");
-    return readPdfText(contents);
-  }
 }

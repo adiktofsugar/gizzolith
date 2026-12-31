@@ -1,21 +1,15 @@
-import {
-  AsyncState,
-  type ContentBody,
-  ContentQueue,
-  ContentReader,
-  type ContentSource,
-  type ContentState,
-  Library,
-  type LoadedContent,
-  MainContent,
-  mobxFlow,
-  type Outcome,
-  type PostDetails,
-  PostEditor,
-} from "@feed-reader/core";
 import { inject, injectable } from "@needle-di/core";
 import { action, computed, flow, flowResult, observable, observableRef } from "mobx";
+import { AsyncState, type Outcome } from "./AsyncState.ts";
+import type { ContentBody } from "./ContentCache.ts";
+import { ContentQueue } from "./ContentQueue.ts";
+import { ContentReader } from "./ContentReader.ts";
 import { ImageAddresses } from "./ImageAddresses.ts";
+import { Library, type PostDetails } from "./Library.ts";
+import { type LoadedContent, MainContent } from "./MainContent.ts";
+import { mobxFlow } from "./mobx-flow.ts";
+import type { ContentSource, ContentState } from "./post-content.ts";
+import { PostEditor } from "./PostEditor.ts";
 
 const EMPTY_CONTENT: LoadedContent = { kind: "html", html: "", images: new Map(), hasMissingImages: false };
 
