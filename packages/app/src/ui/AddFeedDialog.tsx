@@ -3,16 +3,20 @@ import { Alert, Button, Divider, FileButton, Group, Modal, Stack, Text, TextInpu
 import { IconCheck } from "@tabler/icons-react";
 import { observer } from "mobx-react-lite";
 import type { FormEvent } from "react";
+import { FeedSearchResults } from "./FeedSearchResults.tsx";
 import { useService } from "./hooks.ts";
 
 export const AddFeedDialog = observer(function AddFeedDialog() {
   const store = useService(AddFeedStore);
   const { platform } = useService(PlatformStore);
-  const { address, addedMessage, error, isWorking } = store;
+  const { address, addedMessage, addressError, chosenFeed, error, looksLikeAddress, isWorking } = store;
+  // A search result shows its own error and progress.
+  const fieldError = chosenFeed === null ? error : null;
+  const isFieldWorking = isWorking && chosenFeed === null;
 
-  function addAddress(event: FormEvent): void {
+  function submit(event: FormEvent): void {
     event.preventDefault();
-    void store.add();
+    void store.submit();
   }
 
   function importFile(file: File | null): void {
@@ -28,26 +32,32 @@ export const AddFeedDialog = observer(function AddFeedDialog() {
     >
       <Stack>
         {addedMessage !== null && <Alert color="green" icon={<IconCheck />} title={addedMessage} />}
-        <form onSubmit={addAddress}>
+        <form onSubmit={submit}>
           <Stack gap="xs">
             <TextInput
               data-autofocus
-              label="Feed or website address"
-              placeholder="example.com"
-              inputMode="url"
+              label="Name, topic or address"
+              description="If there's no feed at that address, this searches Feedly."
+              placeholder="woodworking or example.com"
               autoCapitalize="none"
               autoCorrect="off"
               value={address}
               onChange={(event) => store.setAddress(event.currentTarget.value)}
-              error={error !== null && describeError(error)}
+              error={fieldError !== null && describeError(fieldError)}
             />
             <Group justify="flex-end">
-              <Button type="submit" loading={isWorking} disabled={!address.trim()}>
-                Add
+              <Button type="submit" loading={isFieldWorking} disabled={isWorking || !address.trim()}>
+                {looksLikeAddress ? "Add" : "Search"}
               </Button>
             </Group>
           </Stack>
         </form>
+        {addressError !== null && (
+          <Text size="sm" c="dimmed">
+            Couldn't add it as an address: {describeError(addressError)}
+          </Text>
+        )}
+        <FeedSearchResults />
         {platform === "android" && (
           <Text size="sm" c="dimmed">
             You can also add a feed by sharing a link to Gizzolith from another app.

@@ -1,0 +1,14 @@
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.details {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.add {
+  flex-shrink: 0;
+}

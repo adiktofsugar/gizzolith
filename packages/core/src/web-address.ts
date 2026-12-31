@@ -16,6 +16,23 @@ export function normalizeFeedAddress(input: string): string {
   return url.href;
 }
 
+export function hasWebScheme(input: string): boolean {
+  return /^(https?|feed):/i.test(input.trim());
+}
+
+/**
+ * Whether it's worth trying as an address before searching for it. A word without a dot or port isn't, though it could
+ * name a computer on this network: Windows takes almost 3 seconds to find out that there's none, which would slow down
+ * every search for a one-word topic. Those computers can still be reached by typing `http://` first.
+ */
+export function looksLikeWebAddress(input: string): boolean {
+  const text = input.trim();
+  if (/\s/.test(text)) return false;
+  const hasDomain = /^[^/]*[^/.]\.[^/.]/.test(text);
+  const hasPort = /^[^/:]+:\d+(\/|$)/.test(text);
+  return hasWebScheme(text) || hasDomain || hasPort;
+}
+
 /** Returns null for a link that's missing, malformed, or not to a web page. */
 export function resolveWebUrl(link: string | undefined, baseUrl: string): string | null {
   if (!link) return null;

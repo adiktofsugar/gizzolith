@@ -2,6 +2,8 @@ import {
   AddFeedStore,
   type ContentCache,
   type ContentQueue,
+  FeedNotFoundError,
+  type FeedSearch,
   FeedStore,
   type Library,
   type LibrarySnapshots,
@@ -18,10 +20,12 @@ import { AddFeedDialog } from "../AddFeedDialog.tsx";
 
 describe("AddFeedDialog", () => {
   const find = vi.fn();
+  const search = vi.fn<FeedSearch["search"]>();
   let dialog: AddFeedStore;
 
   beforeEach(() => {
     find.mockReset();
+    search.mockReset();
     const library = {
       listFeeds: async () => [],
       subscribe: async ({ title }: { title: string }) => ({ id: 1, title }),
@@ -32,7 +36,7 @@ describe("AddFeedDialog", () => {
     const queue = { start: vi.fn() } as unknown as ContentQueue;
     const fetcher = { find } as unknown as ConstructorParameters<typeof FeedStore>[1];
     const feeds = new FeedStore(library, fetcher, contents, {} as LibrarySnapshots, queue);
-    dialog = new AddFeedStore(feeds, {} as SharedText);
+    dialog = new AddFeedStore(feeds, {} as SharedText, { search } as unknown as FeedSearch);
     dialog.open();
   });
 
@@ -49,7 +53,7 @@ describe("AddFeedDialog", () => {
   }
 
   async function submit(address: string): Promise<void> {
-    await userEvent.type(screen.getByLabelText("Feed or website address"), address);
+    await userEvent.type(screen.getByLabelText("Name, topic or address"), address);
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
   }
 
@@ -57,7 +61,7 @@ describe("AddFeedDialog", () => {
     find.mockResolvedValueOnce({ url: `https://${title}.example/feed`, parsed: { title, siteUrl: null, posts: [] } });
   }
 
-  const addressField = () => screen.getByLabelText("Feed or website address");
+  const addressField = () => screen.getByLabelText("Name, topic or address");
 
   it("stays open to say what was added, until another feed replaces it", async () => {
     show();
@@ -92,8 +96,58 @@ describe("AddFeedDialog", () => {
     await screen.findByText("Added Alpha");
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
     act(() => dialog.open());
-    expect(await screen.findByLabelText("Feed or website address")).toBeTruthy();
+    expect(await screen.findByLabelText("Name, topic or address")).toBeTruthy();
     expect(screen.queryByText("Added Alpha")).toBeNull();
+  });
+
+  async function searchFor(query: string): Promise<void> {
+    await userEvent.type(addressField(), query);
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+  }
+
+  it("lists what a search found, and adds from there", async () => {
+    show();
+    const alpha = { url: "https://Alpha.example/feed", title: "Alpha", siteUrl: "https://www.alpha.example/" };
+    const beta = { url: "https://Beta.example/feed", title: "Beta", siteUrl: null };
+    search.mockResolvedValue([
+      { ...alpha, description: "About A", subscriberCount: 1234 },
+      { ...beta, description: null, subscriberCount: null },
+    ]);
+    await searchFor("some letters");
+    expect(await screen.findByText(/^alpha\.example · 1.?234 subscribers$/)).toBeTruthy();
+    expect(screen.getByText("About A")).toBeTruthy();
+
+    findFeed("Alpha");
+    await userEvent.click(screen.getByRole("button", { name: "Add Alpha" }));
+    expect(await screen.findByRole("button", { name: "Added Alpha" })).toHaveProperty("disabled", true);
+
+    find.mockRejectedValueOnce(new Error("It's gone"));
+    await userEvent.click(screen.getByRole("button", { name: "Add Beta" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("It's gone");
+    expect(alert.closest("li")?.textContent).toContain("Beta");
+    expect(screen.getAllByText("It's gone")).toHaveLength(1);
+  });
+
+  it("says why an address was searched for instead", async () => {
+    show();
+    find.mockRejectedValueOnce(new FeedNotFoundError("No such site"));
+    search.mockResolvedValueOnce([]);
+    await submit("node.js");
+    expect(await screen.findByText("Couldn't add it as an address: No such site")).toBeTruthy();
+    expect(screen.getByText("No feeds found for “node.js”")).toBeTruthy();
+  });
+
+  it("says when a search finds nothing or fails", async () => {
+    show();
+    search.mockResolvedValueOnce([]);
+    await searchFor("zzz zzz");
+    expect(await screen.findByText("No feeds found for “zzz zzz”")).toBeTruthy();
+
+    search.mockRejectedValueOnce(new Error("Couldn't search"));
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByText("Couldn't search")).toBeTruthy();
+    expect(screen.queryByText("No feeds found for “zzz zzz”")).toBeNull();
   });
 
   it.each<[Platform, boolean]>([

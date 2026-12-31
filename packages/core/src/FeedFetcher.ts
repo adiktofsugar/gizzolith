@@ -4,6 +4,7 @@ import { FeedParser, type ParsedFeed } from "./FeedParser.ts";
 import { HttpFetcher } from "./HttpFetcher.ts";
 import type { HttpResponse } from "./HttpResponse.ts";
 import type { FeedValidators } from "./Library.ts";
+import { describeError } from "./plain-text.ts";
 import { normalizeFeedAddress } from "./web-address.ts";
 
 export interface FetchedFeed {
@@ -11,6 +12,9 @@ export interface FetchedFeed {
   parsed: ParsedFeed;
   validators: FeedValidators;
 }
+
+/** Nothing at an address could be read as a feed, whether or not the site answered. */
+export class FeedNotFoundError extends Error {}
 
 const HTTP_NOT_MODIFIED = 304;
 
@@ -35,6 +39,14 @@ export class FeedFetcher {
 
   /** Accepts either a feed's address or a page whose feed can be discovered. */
   async find(input: string): Promise<FetchedFeed> {
+    try {
+      return await this.discover(input);
+    } catch (cause) {
+      throw new FeedNotFoundError(describeError(cause), { cause });
+    }
+  }
+
+  private async discover(input: string): Promise<FetchedFeed> {
     const url = normalizeFeedAddress(input);
     // feedscout reports an unreachable page as "no feeds", so the page is fetched here to surface the reason.
     const page = await this.http.get(url);

@@ -22,7 +22,7 @@ test("mention sharing only where it works", async ({ appPlatform, page }) => {
   await page.goto("/feeds");
   await page.getByRole("button", { name: "Add feed" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("Feed or website address")).toBeVisible();
+  await expect(dialog.getByLabel("Name, topic or address")).toBeVisible();
   await expect(dialog.getByText("sharing a link")).toBeVisible({ visible: appPlatform === "android" });
   await takeScreenshot(page, "dialog");
   await dialog.getByRole("button", { name: "Close" }).click();

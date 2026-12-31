@@ -20,7 +20,7 @@ test("add feeds, refresh, open, and manage a feed", async ({ page, expectToOpenL
 
   await test.step("report an address with no feed", async () => {
     await page.getByRole("button", { name: "Add feed" }).click();
-    await page.getByLabel("Feed or website address").fill(`${FIXTURE_ORIGIN}/missing`);
+    await page.getByLabel("Name, topic or address").fill(`${FIXTURE_ORIGIN}/missing`);
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByText("The site answered with HTTP 404")).toBeVisible();
     await page.keyboard.press("Escape");
