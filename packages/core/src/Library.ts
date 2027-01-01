@@ -42,6 +42,11 @@ export interface Post {
 /** As much of a post as finding it by title needs. */
 export type PostTitle = Pick<Post, "id" | "feedId" | "feedTitle" | "title" | "date">;
 
+/** What finds a post's content, along with the post it belongs to. */
+export interface PostContentKey extends ContentKey {
+  id: number;
+}
+
 /** A post whose main content is still to be decided, or has to be again. */
 export interface UnpreparedPost extends ContentKey {
   id: number;
@@ -95,6 +100,7 @@ export interface PostFilter {
   feedId?: number;
   priority?: Priority;
   tag?: string;
+  prioritized?: boolean;
   unprioritized?: boolean;
   /** Matches by when a post was prioritized, rather than when it was published. */
   prioritizedSince?: number;
@@ -172,7 +178,7 @@ function hasContentStatus(status: ContentStatus): SQL {
 }
 
 function matchesFilter(filter: PostFilter): SQL | undefined {
-  const { text = "", feedId, priority, tag, unprioritized, prioritizedSince, prioritizedBefore } = filter;
+  const { text = "", feedId, priority, tag, prioritized, unprioritized, prioritizedSince, prioritizedBefore } = filter;
   const { since, before, unfinished, contentStatus, opened } = filter;
   const words = text.split(/\s+/).filter(Boolean);
   // `and` leaves out conditions that are undefined.
@@ -181,6 +187,7 @@ function matchesFilter(filter: PostFilter): SQL | undefined {
     feedId === undefined ? undefined : eq(post.feedId, feedId),
     priority && eq(postPriority.priority, priority),
     tag === undefined ? undefined : hasTag(tag),
+    prioritized ? isNotNull(postPriority.postId) : undefined,
     unprioritized ? isNull(postPriority.postId) : undefined,
     prioritizedSince === undefined ? undefined : gte(postPriority.prioritizedAt, prioritizedSince),
     prioritizedBefore === undefined ? undefined : lt(postPriority.prioritizedAt, prioritizedBefore),
@@ -295,6 +302,14 @@ export class Library {
       .where(eq(postTag.postId, postId))
       .orderBy(postTag.name);
     return { ...found, tags: tags.map((tag) => tag.name) };
+  }
+
+  async listContentKeys(postIds: number[]): Promise<PostContentKey[]> {
+    return this.database.orm
+      .select({ id: post.id, feedUrl: feed.url, guid: post.guid })
+      .from(post)
+      .innerJoin(feed, eq(feed.id, post.feedId))
+      .where(inArray(post.id, postIds));
   }
 
   /** Has edited posts prepared again. What was saved for them stays readable until then. */

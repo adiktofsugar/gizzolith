@@ -76,6 +76,17 @@ describe("ContentCache", () => {
     expect(await databases.cache.query({ sql: "SELECT text FROM content_text" })).toEqual([["Still found"]]);
   });
 
+  it("finds the start of each text that was saved", async () => {
+    await cache.saveText(keyOf("a"), "Once upon a time");
+    await cache.saveText(keyOf("b"), "Short");
+    await cache.saveText(keyOf("c"), "Not asked for");
+    const postOpenings = await cache.findPostOpenings([keyOf("a"), keyOf("b"), keyOf("missing")], 9);
+    expect(postOpenings).toHaveLength(2);
+    expect(postOpenings).toContainEqual({ ...keyOf("a"), postOpening: "Once upon" });
+    expect(postOpenings).toContainEqual({ ...keyOf("b"), postOpening: "Short" });
+    expect(await cache.findPostOpenings([], 9)).toEqual([]);
+  });
+
   it("limits large files apart from small ones, keeping the latest even when it's over by itself", async () => {
     await savePdf("small", 10);
     await savePdf("large", 50);

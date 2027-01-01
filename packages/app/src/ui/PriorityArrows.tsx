@@ -5,7 +5,13 @@ import { observer } from "mobx-react-lite";
 import { RowAction } from "./RowAction.tsx";
 import { useReportedAction, useService } from "./hooks.ts";
 
-export const PriorityArrows = observer(function PriorityArrows({ post }: { post: Post }) {
+interface PriorityArrowsProps {
+  post: Post;
+  /** In pixels. */
+  size?: number;
+}
+
+export const PriorityArrows = observer(function PriorityArrows({ post, size = 22 }: PriorityArrowsProps) {
   const queue = useService(ContentQueue);
   const editor = useService(PostEditor);
   const move = useReportedAction((priority: Priority) => editor.setPriority(post.id, priority));
@@ -26,7 +32,7 @@ export const PriorityArrows = observer(function PriorityArrows({ post }: { post:
           name={name}
           postTitle={post.title}
           variant="default"
-          size={22}
+          size={size}
           isDisabled={!canPrioritize || target === null}
           onClick={() => target && move.run(target)}
         >
@@ -37,7 +43,7 @@ export const PriorityArrows = observer(function PriorityArrows({ post }: { post:
         name="Clear priority"
         postTitle={post.title}
         variant="default"
-        size={22}
+        size={size}
         isDisabled={post.priority === null}
         onClick={() => clear.run()}
       >

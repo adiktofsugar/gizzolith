@@ -1,4 +1,4 @@
-import { ContentQueue, FeedStore, type Library, type Post, PostEditor, PostListStore, PostListStoreFactory } from "@feed-reader/core";
+import { ContentQueue, FeedStore, type Library, ListPageScrollStore, type Post, PostEditor, PostListStore, PostListStoreFactory } from "@feed-reader/core";
 import type { Token } from "@needle-di/core";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -42,6 +42,7 @@ describe("PostTable", () => {
       [FeedStore, { revision: 0 }],
       [ContentQueue, { stateOf: (post: Post) => post.content ?? { status: "downloading" }, moveToFront, retry }],
       [PostEditor, { setPriority, clearPriorities, markDone, markNotDone }],
+      [ListPageScrollStore, new ListPageScrollStore()],
       [PostListStoreFactory, { create: () => new PostListStore(library) }],
     ]);
     render(

@@ -4,6 +4,7 @@ import {
   FeedStore,
   InboxStore,
   type Library,
+  ListPageScrollStore,
   PostEditor,
   type PostFilter,
   PostListStore,
@@ -20,23 +21,34 @@ import { HomePage } from "../HomePage.tsx";
 const NOW = new Date(2026, 11, 29, 15).getTime();
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+interface StatusCounts {
+  ready: number;
+  pending: number;
+  failed: number;
+}
+
 describe("HomePage", () => {
   const listPosts = vi.fn();
   const startBatch = vi.fn();
-  let counts: { ready: number; pending: number; failed: number };
+  let counts: StatusCounts;
+  let olderCounts: StatusCounts;
   let lastPrioritized: number | null;
 
   beforeEach(() => {
     vi.resetAllMocks();
     listPosts.mockResolvedValue([]);
     counts = { ready: 0, pending: 0, failed: 0 };
+    olderCounts = { ready: 0, pending: 0, failed: 0 };
     lastPrioritized = null;
   });
 
   const countPosts = vi.fn();
 
   function renderPage(): void {
-    countPosts.mockImplementation(async ({ contentStatus }: PostFilter) => counts[contentStatus!]);
+    countPosts.mockImplementation(async ({ contentStatus, before }: PostFilter) => {
+      const matching = before === undefined ? counts : olderCounts;
+      return matching[contentStatus!];
+    });
     const library = { listPosts, countPosts, findLastPrioritized: async () => lastPrioritized } as unknown as Library;
     const services = new Map<Token<unknown>, unknown>([
       [FeedStore, { revision: 0, feeds: [{ id: 1 }] }],
@@ -45,6 +57,7 @@ describe("HomePage", () => {
       [InboxStore, new InboxStore(library, { now: () => NOW })],
       [PrioritizingStore, { start: startBatch }],
       [PostEditor, {}],
+      [ListPageScrollStore, new ListPageScrollStore()],
       [PostListStoreFactory, { create: () => new PostListStore(library) }],
     ]);
     render(
@@ -59,12 +72,13 @@ describe("HomePage", () => {
     counts.ready = 23;
     lastPrioritized = NOW - DAY_MS;
     renderPage();
-    expect(await screen.findByRole("heading", { name: "Prioritize 10 posts" })).toBeTruthy();
+    const button = await screen.findByRole("button", { name: "Prioritize 10 new posts" });
+    expect(document.activeElement).toBe(button);
     expect(screen.queryByText(/23/)).toBeNull();
 
     const batch = [{ id: 5 }];
     listPosts.mockResolvedValue(batch);
-    await user.click(screen.getByRole("button", { name: "Start" }));
+    await user.click(button);
     expect(startBatch).toHaveBeenCalledExactlyOnceWith(batch);
   });
 
@@ -72,45 +86,33 @@ describe("HomePage", () => {
     counts.ready = 13;
     lastPrioritized = NOW - 1000;
     renderPage();
-    expect(await screen.findByText("13 posts to prioritize")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Start" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: /^Prioritize/ })).toBeNull();
+    expect(await screen.findByText("13 posts waiting")).toBeTruthy();
+    const button = screen.getByRole("button", { name: "Prioritize 10 new posts" });
+    expect(document.activeElement).not.toBe(button);
   });
 
   it("says so when nothing is waiting", async () => {
     renderPage();
     expect(await screen.findByText("You're all caught up!")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Prioritize/ })).toBeNull();
   });
 
   it("doesn't say you're caught up while posts are being prepared", async () => {
     counts.pending = 2;
     renderPage();
-    expect(await screen.findByText("Preparing 2 posts")).toBeTruthy();
+    expect(await screen.findByText("Preparing 2 new posts")).toBeTruthy();
     expect(screen.queryByText("You're all caught up!")).toBeNull();
   });
 
-  it("covers the last 7 days until another range is chosen", async () => {
+  it("offers older posts apart from new ones, without mentioning those that failed", async () => {
     const user = userEvent.setup();
+    olderCounts = { ready: 1, pending: 0, failed: 4 };
     renderPage();
-    await user.click(await screen.findByRole("button", { name: "Inbox dates: Last 7 days" }));
-    expect(countPosts).toHaveBeenLastCalledWith(expect.objectContaining({ since: NOW - 7 * DAY_MS }));
-    await user.click(await screen.findByRole("button", { name: "Last 30 days" }));
-    expect(await screen.findByRole("button", { name: "Inbox dates: Last 30 days" })).toBeTruthy();
-    expect(countPosts).toHaveBeenLastCalledWith(expect.objectContaining({ since: NOW - 30 * DAY_MS }));
-  });
-
-  it("covers whole days chosen from the calendar", async () => {
-    const user = userEvent.setup();
-    renderPage();
-    await user.click(await screen.findByRole("button", { name: "Inbox dates: Last 7 days" }));
-    const [firstDay] = await screen.findAllByRole("button", { name: /^1 \w+ \d{4}$/ });
-    await user.click(firstDay!);
-    await user.click(firstDay!);
-    await vi.waitFor(() => {
-      const { since, before } = countPosts.mock.lastCall![0] as Required<PostFilter>;
-      expect(new Date(since).getDate()).toBe(1);
-      expect(new Date(before).getDate()).toBe(2);
-    });
+    const button = await screen.findByRole("button", { name: "Prioritize 1 older post" });
+    expect(screen.getByText("You're all caught up!")).toBeTruthy();
+    expect(screen.queryByText(/Couldn't get/)).toBeNull();
+    await user.click(button);
+    expect(listPosts).toHaveBeenLastCalledWith(expect.objectContaining({ before: NOW - 7 * DAY_MS }), 10);
+    expect(startBatch).toHaveBeenCalledOnce();
   });
 });

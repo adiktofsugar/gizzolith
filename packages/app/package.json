@@ -105,7 +105,11 @@
       "output": [],
       "dependencies": [
         "../reader-engine:build",
-        "../pdf-references:build"
+        "../pdf-references:build",
+        {
+          "script": "icons",
+          "cascade": false
+        }
       ]
     },
     "test:native": {
@@ -140,7 +144,13 @@
     "@feed-reader/core": "workspace:*",
     "@feed-reader/pdf-references": "workspace:*",
     "@feed-reader/reader-engine": "workspace:*",
+    "@fontsource/abril-fatface": "^6.0.0",
+    "@fontsource/bitter": "^6.0.3",
+    "@fontsource/love-ya-like-a-sister": "^6.0.0",
     "@fontsource/noto-serif": "^6.0.1",
+    "@fontsource/old-standard-tt": "^6.0.2",
+    "@fontsource/oswald": "^6.0.2",
+    "@fontsource/playfair-display": "^6.0.2",
     "@mantine/core": "^9.9.2",
     "@mantine/dates": "^9.9.2",
     "@mantine/hooks": "^9.9.2",

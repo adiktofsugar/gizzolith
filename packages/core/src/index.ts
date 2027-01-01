@@ -34,11 +34,14 @@ export {
   type TagCount,
 } from "./Library.ts";
 export { type DateRange, findTimeSpan, LAST_WEEK } from "./date-range.ts";
+export { layOutFrontPage, type StoryArea } from "./front-page-layout.ts";
 export { ImageAddresses } from "./ImageAddresses.ts";
-export { InboxStore } from "./InboxStore.ts";
+export { type InboxAge, InboxStore } from "./InboxStore.ts";
+export { PostOpeningStore } from "./PostOpeningStore.ts";
 export { type Priority, PRIORITIES, lowerPriority, raisePriority } from "./priority.ts";
 export { PrioritizingStore } from "./PrioritizingStore.ts";
 export { LibrarySnapshots } from "./LibrarySnapshots.ts";
+export { type ListPageScroll, ListPageScrollStore } from "./ListPageScrollStore.ts";
 export { describeError } from "./plain-text.ts";
 export { PlatformStore } from "./PlatformStore.ts";
 export { PostEditor } from "./PostEditor.ts";

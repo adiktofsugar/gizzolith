@@ -4,6 +4,7 @@ import { IconInfoCircle, IconRefresh } from "@tabler/icons-react";
 import { observer } from "mobx-react-lite";
 import { RowAction } from "../ui/RowAction.tsx";
 import { useReportedAction, useService } from "../ui/hooks.ts";
+import classes from "./PostContentState.module.css";
 import { CONTENT_STATUS_NAMES } from "./content-status-names.ts";
 import { describeWordCount } from "./word-count-text.ts";
 
@@ -47,9 +48,20 @@ export const PostContentState = observer(function PostContentState({ post }: { p
   const { status, wordCount, problem } = queue.stateOf(post);
   if (status === "failed") return <Failure post={post} problem={problem} />;
   if (status === "ready") {
+    const count = wordCount ?? 0;
+    const full = describeWordCount(count);
+    const short = describeWordCount(count, { isShort: true });
+    if (short === full) {
+      return (
+        <Text size="sm" c="dimmed">
+          {full}
+        </Text>
+      );
+    }
     return (
       <Text size="sm" c="dimmed">
-        {describeWordCount(wordCount ?? 0)}
+        <span className={classes.full}>{full}</span>
+        <span className={classes.short}>{short}</span>
       </Text>
     );
   }

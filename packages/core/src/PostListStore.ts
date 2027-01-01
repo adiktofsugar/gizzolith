@@ -18,9 +18,10 @@ export class PostListStore {
 
   constructor(private readonly library: Library) {}
 
-  show(filter: PostFilter): Promise<Outcome<void>> {
+  /** A filter that's new starts with one page, or more if that's what it takes to have `minCount` posts. */
+  show(filter: PostFilter, minCount = 0): Promise<Outcome<void>> {
     const isSameFilter = compareStructural(filter, this.filter);
-    if (!isSameFilter) this.limit = PAGE_SIZE;
+    if (!isSameFilter) this.limit = Math.max(PAGE_SIZE, minCount);
     this.filter = filter;
     return this.asyncStates.show.run(() => flowResult(this.reload()));
   }

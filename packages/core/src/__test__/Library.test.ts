@@ -104,7 +104,13 @@ describe("Library", () => {
     await library.setPriority(await findPostId("Fresh news"), "high");
     await library.setPriority(await findPostId("Old news"), "low");
     expect(await titles({ priority: "high" })).toEqual(["Fresh news"]);
+    expect(await titles({ prioritized: true })).toEqual(["Fresh news", "Old news"]);
     expect(await titles({ unprioritized: true })).toEqual(["100% real"]);
+  });
+
+  it("finds what identifies the content of some posts", async () => {
+    const id = await findPostId("100% real");
+    expect(await library.listContentKeys([id])).toEqual([{ id, feedUrl: beta.url, guid: "100% real" }]);
   });
 
   it("replaces a post's tags, and lists those in use on active feeds", async () => {

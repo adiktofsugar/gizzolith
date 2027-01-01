@@ -1,0 +1,14 @@
+/* By the width of the list that the post is in. */
+.short {
+  display: none;
+}
+
+@container (max-width: 30em) {
+  .full {
+    display: none;
+  }
+
+  .short {
+    display: inline;
+  }
+}

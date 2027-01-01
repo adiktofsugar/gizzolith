@@ -50,6 +50,11 @@ export interface SavedImage {
   contents: Uint8Array;
 }
 
+/** The first part of a post's text. */
+export interface PostOpening extends ContentKey {
+  postOpening: string;
+}
+
 type ContentFile = typeof contentFile.$inferSelect;
 
 interface NewFile {
@@ -183,6 +188,20 @@ export class ContentCache {
       .insert(contentText)
       .values({ ...key, text })
       .onConflictDoUpdate({ target: [contentText.feedUrl, contentText.guid], set: { text: sql`excluded.text` } });
+  }
+
+  /** Leaves out posts whose text was never saved. */
+  async findPostOpenings(keys: ContentKey[], length: number): Promise<PostOpening[]> {
+    if (keys.length === 0) return [];
+    const wanted = keys.map(({ feedUrl, guid }) => sql`(${feedUrl}, ${guid})`);
+    return this.database.orm
+      .select({
+        feedUrl: contentText.feedUrl,
+        guid: contentText.guid,
+        postOpening: sql<string>`substr(${contentText.text}, 1, ${length})`,
+      })
+      .from(contentText)
+      .where(sql`(${contentText.feedUrl}, ${contentText.guid}) in (values ${sql.join(wanted, sql`, `)})`);
   }
 
   async markUsed(key: ContentKey): Promise<void> {

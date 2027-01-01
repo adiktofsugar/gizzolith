@@ -19,6 +19,15 @@ it("loads long lists a page at a time", async () => {
   expect([store.posts.length, store.hasMore]).toEqual([150, false]);
 });
 
+it("starts with more than a page when asked to", async () => {
+  const listPosts = vi.fn().mockResolvedValue([]);
+  const store = new PostListStore({ listPosts } as unknown as Library);
+  await store.show({ feedId: 1 }, 230);
+  expect(listPosts).toHaveBeenLastCalledWith({ feedId: 1 }, 231);
+  await store.show({ feedId: 2 }, 5);
+  expect(listPosts).toHaveBeenLastCalledWith({ feedId: 2 }, 101);
+});
+
 it("follows showing and showing more separately, and keeps the newest result", async () => {
   const showing = Promise.withResolvers<Post[]>();
   const showingMore = Promise.withResolvers<Post[]>();

@@ -1,0 +1,38 @@
+.container {
+  container-type: inline-size;
+  /* Cuts off the lines along the left and the top, which the margins below move past the edge. */
+  overflow: clip;
+}
+
+.grid {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  list-style: none;
+
+  /* Only two sides, since the lines of two neighbors don't overlap exactly when the screen is scaled. */
+  > * {
+    margin: -1px 0 0 -1px;
+    border: solid var(--mantine-color-default-border);
+    border-width: 1px 0 0 1px;
+  }
+
+  /* Fits two stories beside each other on nearly every phone. */
+  @container (min-width: 19em) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    > * {
+      grid-area: var(--area-in-2);
+    }
+  }
+
+  /* Any narrower, and the actions wouldn't fit in one row. */
+  @container (min-width: 54em) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+
+    > * {
+      grid-area: var(--area-in-4);
+    }
+  }
+}

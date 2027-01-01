@@ -1,0 +1,117 @@
+.story {
+  position: relative;
+  display: grid;
+  /* Hides the actions while they're below the box. */
+  overflow: clip;
+  min-width: 0;
+  min-height: 8.5rem;
+  padding: var(--mantine-spacing-sm);
+
+  @container (max-width: 30em) {
+    padding: var(--mantine-spacing-xs) 8px;
+  }
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+  min-width: 0;
+}
+
+.headline {
+  margin: 0;
+  font-size: 1.1rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+
+  /* Without a limit, ordinary words would be split too. */
+  @supports (hyphenate-limit-chars: 12) {
+    hyphens: auto;
+    hyphenate-limit-chars: 12 4 4;
+  }
+
+  [data-priority="mediocre"] & {
+    font-size: 1.6rem;
+    line-height: 1.15;
+  }
+
+  [data-priority="high"] & {
+    font-size: clamp(2rem, 5cqi, 2.75rem);
+    line-height: 1.08;
+  }
+}
+
+.postOpening {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  font-family: "Noto Serif", Georgia, serif;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: auto;
+  transition: opacity 200ms ease;
+
+  /* Two lines of it are taller than the actions that cover it. */
+  &[inert] {
+    opacity: 0;
+  }
+}
+
+.length {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--mantine-spacing-xs);
+}
+
+/* In half of a phone's width, the rest needs a row of its own. */
+.done {
+  @container (max-width: 12.25em) {
+    flex-basis: 100%;
+  }
+}
+
+.toggle {
+  flex: none;
+  margin-left: auto;
+}
+
+/* The page's own colors, swapped. */
+.actions {
+  container-type: inline-size;
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  /* Any more, and the smallest of four columns would need a second row. */
+  gap: 4px;
+  padding: 8px;
+  background: var(--mantine-color-text);
+  color: var(--mantine-color-body);
+  transform: translateY(100%);
+  transition: transform 200ms ease;
+
+  &[data-open] {
+    transform: none;
+  }
+
+  > .toggle {
+    color: inherit;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}

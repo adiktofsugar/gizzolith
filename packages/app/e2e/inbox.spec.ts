@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { addFeed } from "./add-feed.ts";
 import { test } from "./app-test.ts";
 import { FIXTURE_ORIGIN } from "./fixture-sites.ts";
@@ -17,16 +17,27 @@ async function press(page: Page, ...keys: string[]): Promise<void> {
   for (const key of keys) await page.keyboard.press(key);
 }
 
+function stories(page: Page, priority: "High" | "Mediocre" | "Low") {
+  const label = page.getByText(`${priority} priority`, { exact: true });
+  return page.getByRole("region", { name: "Reading list" }).getByRole("listitem").filter({ has: label });
+}
+
+/** They stay open until the story leaves the page. */
+async function showActions(story: Locator): Promise<void> {
+  await story.getByRole("button", { name: /^Show actions/ }).click();
+  await expect(story.getByRole("button", { name: /^Hide actions/ })).toBeFocused();
+}
+
 test("empty the inbox by keyboard, then browse and reprioritize", async ({ page, request }) => {
   await request.get(`${FIXTURE_ORIGIN}/reset`);
   await page.goto("/");
   await addFeed(page, `${FIXTURE_ORIGIN}/essays/feed`);
-  await expect(page.getByRole("heading", { name: `Prioritize ${ESSAY_COUNT} posts` })).toBeVisible();
-  await expect(page.getByText("Couldn't get 2 posts from these dates.")).toBeVisible();
+  await expect(page.getByRole("button", { name: `Prioritize ${ESSAY_COUNT} new posts` })).toBeVisible();
+  await expect(page.getByText("Couldn't get 2 new posts.")).toBeVisible();
   await takeScreenshot(page, "inbox");
 
   await page.reload();
-  await expect(page.getByRole("button", { name: "Start" })).toBeFocused();
+  await expect(page.getByRole("button", { name: `Prioritize ${ESSAY_COUNT} new posts` })).toBeFocused();
   await press(page, "Enter");
   await expect(page.getByText(`1 of ${ESSAY_COUNT}`)).toBeVisible();
   const firstTitle = await heading(page).innerText();
@@ -55,23 +66,31 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await expect(page.getByText("You're all caught up!")).toBeVisible();
   });
 
-  const high = page.getByRole("region", { name: "High" });
-  const low = page.getByRole("region", { name: "Low" });
+  const high = stories(page, "High");
+  const mediocre = stories(page, "Mediocre");
+  const low = stories(page, "Low");
+  const readingList = page.getByRole("region", { name: "Reading list" });
+  const firstStory = readingList.getByRole("listitem").filter({ hasText: firstTitle });
   await test.step("find the posts by priority", async () => {
-    await expect(high.getByRole("listitem")).toHaveCount(1);
+    await expect(high).toHaveCount(1);
     await expect(high.getByRole("link", { name: firstTitle, exact: true })).toBeVisible();
     await expect(high.getByText(WORD_COUNT)).toBeVisible();
-    await expect(page.getByRole("region", { name: "Mediocre" }).getByRole("listitem")).toHaveCount(ESSAY_COUNT - 1);
+    await expect(mediocre).toHaveCount(ESSAY_COUNT - 1);
     await takeScreenshot(page, "clear", { fullPage: true });
   });
 
   await test.step("lower a priority one step at a time", async () => {
     const lower = { name: `Lower priority: ${firstTitle}`, exact: true };
+    await showActions(high);
     await expect(high.getByRole("button", { name: `Raise priority: ${firstTitle}`, exact: true })).toBeDisabled();
     await high.getByRole("button", lower).click();
-    await page.getByRole("region", { name: "Mediocre" }).getByRole("button", lower).click();
+    await expect(firstStory).toHaveAttribute("data-priority", "mediocre");
+    await firstStory.getByRole("button", lower).click();
+    await expect(firstStory).toHaveAttribute("data-priority", "low");
+    await expect(firstStory.getByRole("button", lower)).toBeDisabled();
+    await takeScreenshot(page, "actions", { fullPage: true });
+    await firstStory.getByRole("button", { name: /^Hide actions/ }).click();
     await expect(low.getByRole("link", { name: firstTitle, exact: true })).toBeVisible();
-    await expect(low.getByRole("button", lower)).toBeDisabled();
   });
 
   await test.step("see why a post failed, and try again from the list", async () => {
@@ -86,7 +105,7 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await row.getByRole("button", { name: "Try again: Unreliable" }).click();
     await expect(row.getByText(WORD_COUNT)).toBeVisible();
     await page.getByRole("link", { name: "Home" }).click();
-    await expect(page.getByText("1 post to prioritize")).toBeVisible();
+    await expect(page.getByText("1 post waiting")).toBeVisible();
     await expect(low.getByRole("link", { name: firstTitle, exact: true })).toBeVisible();
     await takeScreenshot(page, "one-to-prioritize", { fullPage: true });
     await page.getByRole("link", { name: "Feeds", exact: true }).click();
@@ -126,8 +145,8 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     const title = await heading(page).first().innerText();
     await page.getByRole("button", { name: `Done: ${title}`, exact: true }).click();
     await expect(page.getByText("You're all caught up!")).toBeVisible();
-    const mediocre = page.getByRole("region", { name: "Mediocre" }).getByRole("listitem");
     await expect(mediocre).toHaveCount(ESSAY_COUNT - 2);
+    await showActions(mediocre.first());
     await mediocre.first().getByRole("button", { name: /^Done/ }).click();
     await expect(mediocre).toHaveCount(ESSAY_COUNT - 3);
     await takeScreenshot(page, "finished");
@@ -137,14 +156,15 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await page.getByRole("link", { name: "History" }).click();
     await page.getByRole("button", { name: /^Not done/ }).first().click();
     await page.getByRole("link", { name: "Home" }).click();
-    await expect(page.getByRole("region", { name: "Mediocre" }).getByRole("listitem")).toHaveCount(ESSAY_COUNT - 2);
+    await expect(mediocre).toHaveCount(ESSAY_COUNT - 2);
   });
 
   await test.step("clear one priority from the reading list", async () => {
+    await showActions(low);
     await low.getByRole("button", { name: /^Raise priority/ }).hover();
     await expect(page.getByRole("tooltip", { name: "Raise priority" })).toBeVisible();
     await low.getByRole("button", { name: /^Clear priority/ }).click();
-    await expect(page.getByText("1 post to prioritize")).toBeVisible();
+    await expect(page.getByText("1 post waiting")).toBeVisible();
     await takeScreenshot(page, "reading-list", { fullPage: true });
   });
 
@@ -164,7 +184,7 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await page.getByRole("button", { name: `Clear priority of ${ESSAY_COUNT - 1} posts` }).click();
     await expect(page.getByText("You didn't prioritize any posts on these dates.")).toBeVisible();
     await page.getByRole("link", { name: "Home" }).click();
-    await expect(page.getByText(`${ESSAY_COUNT - 1} posts to prioritize`)).toBeVisible();
+    await expect(page.getByText(`${ESSAY_COUNT - 1} posts waiting`)).toBeVisible();
   });
 
   await test.step("be asked prominently again after clearing when posts were last prioritized", async () => {
@@ -175,29 +195,54 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await page.getByRole("button", { name: "Clear last prioritized" }).click();
     await expect(lastPrioritized).toContainText("Never");
     await page.getByRole("link", { name: "Home" }).click();
-    await expect(page.getByRole("heading", { name: `Prioritize ${ESSAY_COUNT - 1} posts` })).toBeVisible();
+    await expect(page.getByRole("button", { name: `Prioritize ${ESSAY_COUNT - 1} new posts` })).toBeVisible();
   });
 
-  await test.step("prioritize older posts by changing the dates", async () => {
-    await page.getByRole("button", { name: "Start" }).click();
+  await test.step("prioritize older posts from the end of the page", async () => {
+    await page.getByRole("button", { name: `Prioritize ${ESSAY_COUNT - 1} new posts` }).click();
     for (let position = 1; position < ESSAY_COUNT; position += 1) {
       await expect(page.getByText(`${position} of ${ESSAY_COUNT - 1}`)).toBeVisible();
       await press(page, "a");
     }
     await expect(page.getByText("You're all caught up!")).toBeVisible();
 
-    await page.getByRole("button", { name: "Inbox dates: Last 7 days" }).click();
-    await expect(page.getByRole("button", { name: "Last 30 days" })).toBeVisible();
-    await takeScreenshot(page, "dates");
-    await page.getByRole("button", { name: "Last 30 days" }).click();
-    await expect(page.getByText("1 post to prioritize")).toBeVisible();
-    await takeScreenshot(page, "compact");
-    await page.getByRole("button", { name: "Start" }).click();
+    const older = page.getByRole("button", { name: /^Prioritize \d+ older posts?$/ });
+    const label = await older.innerText();
+    const olderCount = Number(label.match(/\d+/)![0]);
+    await takeScreenshot(page, "older", { fullPage: true });
+    await older.click();
+    await expect(page.getByText(`1 of ${olderCount}`)).toBeVisible();
     const olderTitle = await heading(page).innerText();
-    await press(page, "w");
+    for (let position = 1; position <= olderCount; position += 1) {
+      await expect(page.getByText(`${position} of ${olderCount}`)).toBeVisible();
+      await press(page, "w");
+    }
     await expect(page.getByText("You're all caught up!")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Inbox dates: Last 30 days" })).toBeVisible();
+    await expect(older).toBeHidden();
     await expect(high.getByRole("link", { name: olderTitle, exact: true })).toBeVisible();
-    await takeScreenshot(page, "caught-up");
+    await takeScreenshot(page, "caught-up", { fullPage: true });
+  });
+
+  await test.step("come back from a post to the same place on the front page", async () => {
+    const lastLink = readingList.getByRole("heading").last().getByRole("link");
+    await lastLink.scrollIntoViewIfNeeded();
+    await waitUntilStill(page);
+    const scrollY = await page.evaluate(() => window.scrollY);
+    expect(scrollY).toBeGreaterThan(0);
+
+    async function expectSamePlace(): Promise<void> {
+      await expect(lastLink).toBeVisible();
+      await waitUntilStill(page);
+      const distance = Math.abs((await page.evaluate(() => window.scrollY)) - scrollY);
+      expect(distance).toBeLessThanOrEqual(1);
+    }
+
+    await lastLink.click();
+    await page.getByRole("link", { name: "Back to posts" }).click();
+    await expectSamePlace();
+
+    await page.getByRole("link", { name: "Feeds", exact: true }).click();
+    await page.getByRole("link", { name: "Home" }).click();
+    await expectSamePlace();
   });
 });
