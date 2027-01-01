@@ -2,7 +2,7 @@ import { inject, injectable } from "@needle-di/core";
 import { action, computed, flow, flowResult, observable, observableRef } from "mobx";
 import { AsyncState, type Outcome } from "./AsyncState.ts";
 import { FeedNotFoundError } from "./FeedFetcher.ts";
-import { FeedSearch, type FoundFeed } from "./FeedSearch.ts";
+import { FeedSearch, type FeedSource, type FoundFeed } from "./FeedSearch.ts";
 import { FeedStore, type TextFile } from "./FeedStore.ts";
 import type { Feed } from "./Library.ts";
 import { mobxFlow } from "./mobx-flow.ts";
@@ -26,6 +26,8 @@ export class AddFeedStore {
   @observable accessor address = "";
   /** What the latest success added. */
   @observable accessor addedMessage: string | null = null;
+  /** Where to search. */
+  @observable accessor source: FeedSource = "feedly";
   @observableRef accessor searchResults: SearchResults | null = null;
   /** Why what looked like an address was searched for instead. */
   @observableRef accessor addressError: unknown = null;
@@ -33,6 +35,8 @@ export class AddFeedStore {
   @observableRef accessor chosenFeed: FoundFeed | null = null;
   readonly asyncStates = { search: new AsyncState(), receiveShared: new AsyncState() };
 
+  /** What was last searched for, even if that failed. */
+  private searchedQuery: string | null = null;
   /** Results that were added. Their feeds can end up with other addresses, because of redirects. */
   private readonly addedUrls = observable.set<string>();
 
@@ -75,6 +79,13 @@ export class AddFeedStore {
 
   @action setAddress(address: string): void {
     this.address = address;
+  }
+
+  /** Repeats the latest search there, so that the sources can be compared. */
+  async setSource(source: FeedSource): Promise<void> {
+    if (source === this.source) return;
+    this.changeSource(source);
+    if (this.searchedQuery !== null) await flowResult(this.searchFeeds(this.searchedQuery));
   }
 
   /** Adds an address, or searches when there's no feed there. */
@@ -156,7 +167,9 @@ export class AddFeedStore {
   @flow private *searchFeeds(query: string) {
     this.clearResult();
     this.clearSearch();
-    const outcome = yield* mobxFlow(this.asyncStates.search.run(() => this.feedSearch.search(query)));
+    this.searchedQuery = query;
+    const { source } = this;
+    const outcome = yield* mobxFlow(this.asyncStates.search.run(() => this.feedSearch.search(query, source)));
     if (outcome.isOk) this.searchResults = { query, feeds: outcome.result };
   }
 
@@ -176,6 +189,10 @@ export class AddFeedStore {
     this.addedMessage = addedCount === 1 ? "Added 1 feed" : `Added ${addedCount} feeds`;
   }
 
+  @action private changeSource(source: FeedSource): void {
+    this.source = source;
+  }
+
   @action private clearResult(): void {
     this.addedMessage = null;
     this.chosenFeed = null;
@@ -184,6 +201,7 @@ export class AddFeedStore {
 
   @action private clearSearch(): void {
     this.searchResults = null;
+    this.searchedQuery = null;
     this.addressError = null;
     this.addedUrls.clear();
   }

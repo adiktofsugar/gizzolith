@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { FakeHttp } from "../../test-support/FakeHttp.ts";
-import { FeedSearch } from "../FeedSearch.ts";
+import { FeedlySearch } from "../FeedlySearch.ts";
 
 const SEARCH_ADDRESS = "https://cloud.feedly.com/v3/search/feeds?query=r%26b%20music&count=20";
 
-describe("FeedSearch", () => {
+describe("FeedlySearch", () => {
   let http: FakeHttp;
-  let search: FeedSearch;
+  let search: FeedlySearch;
 
   beforeEach(() => {
     http = new FakeHttp();
-    search = new FeedSearch(http);
+    search = new FeedlySearch(http);
   });
 
   it("describes the feeds it can add, in the order they came", async () => {

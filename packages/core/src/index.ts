@@ -18,7 +18,7 @@ export { CacheDatabase, Database, LibraryDatabase, type SqlRow, type SqlStatemen
 export { DisplayStore, DisplayStoreFactory } from "./DisplayStore.ts";
 export { DocumentWorkers } from "./DocumentWorkers.ts";
 export { FeedNotFoundError } from "./FeedFetcher.ts";
-export { FeedSearch, type FoundFeed } from "./FeedSearch.ts";
+export { FeedSearch, type FeedSource, type FoundFeed } from "./FeedSearch.ts";
 export { FeedStore, type RefreshProgress } from "./FeedStore.ts";
 export { HostPlatform, type Platform } from "./HostPlatform.ts";
 export { DEFAULT_FETCH_TIMEOUT_MS, type FetchOptions, HttpFetcher } from "./HttpFetcher.ts";

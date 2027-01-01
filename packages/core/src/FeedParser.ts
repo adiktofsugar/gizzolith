@@ -15,6 +15,7 @@ export interface ParsedPost {
 
 export interface ParsedFeed {
   title: string | null;
+  description: string | null;
   siteUrl: string | null;
   posts: ParsedPost[];
 }
@@ -30,6 +31,8 @@ interface RawPost {
 
 interface RawFeed {
   title?: string;
+  /** Can be HTML. */
+  description?: string;
   link?: string;
   posts: RawPost[];
 }
@@ -58,6 +61,7 @@ export class FeedParser {
     const posts = raw.posts.map((post) => this.normalizePost(post, feedUrl)).filter((post) => post !== null);
     return {
       title: raw.title || null,
+      description: htmlToText(raw.description ?? "") || null,
       siteUrl: resolveWebUrl(raw.link, feedUrl),
       posts,
     };
@@ -92,7 +96,8 @@ export class FeedParser {
         html: item.content?.encoded ?? item.description,
       };
     });
-    return { title: feed.title && decodeEntities(feed.title), link: feed.link, posts };
+    const title = feed.title && decodeEntities(feed.title);
+    return { title, description: feed.description, link: feed.link, posts };
   }
 
   private readRdf(feed: FeedOf<"rdf">): RawFeed {
@@ -104,7 +109,8 @@ export class FeedParser {
       date: item.dc?.dates?.[0],
       html: item.content?.encoded ?? item.description,
     }));
-    return { title: feed.title && decodeEntities(feed.title), link: feed.link, posts };
+    const title = feed.title && decodeEntities(feed.title);
+    return { title, description: feed.description, link: feed.link, posts };
   }
 
   private readAtom(feed: FeedOf<"atom">): RawFeed {
@@ -117,7 +123,12 @@ export class FeedParser {
       date: entry.published ?? entry.updated,
       html: entry.content?.value ?? entry.summary?.value,
     }));
-    return { title: this.readAtomText(feed.title), link: this.findAtomLink(feed.links), posts };
+    return {
+      title: this.readAtomText(feed.title),
+      description: escapeText(this.readAtomText(feed.subtitle) ?? ""),
+      link: this.findAtomLink(feed.links),
+      posts,
+    };
   }
 
   private readAtomText(text: AtomText | undefined): string | undefined {
@@ -141,7 +152,8 @@ export class FeedParser {
       date: item.date_published ?? item.date_modified,
       html: item.content_html ?? (item.content_text && escapeText(item.content_text)),
     }));
-    return { title: feed.title, link: feed.home_page_url, posts };
+    const description = feed.description && escapeText(feed.description);
+    return { title: feed.title, description, link: feed.home_page_url, posts };
   }
 
   private normalizePost(raw: RawPost, feedUrl: string): ParsedPost | null {

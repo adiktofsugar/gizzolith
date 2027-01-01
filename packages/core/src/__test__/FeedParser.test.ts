@@ -53,6 +53,14 @@ describe("FeedParser", () => {
     expect(post).toMatchObject({ title: "1 < 2 and more", html: "1 &lt; 2 and more", publishedAt: null });
   });
 
+  it.each([
+    ["RSS", "<rss version='2.0'><channel><title>x</title><description>&lt;p&gt;A &amp;amp;\n B&lt;/p&gt;</description></channel></rss>"],
+    ["Atom", "<feed xmlns='http://www.w3.org/2005/Atom'><title>x</title><id>f</id><subtitle>A &amp; B</subtitle></feed>"],
+    ["JSON Feed", '{"version":"https://jsonfeed.org/version/1.1","title":"x","description":"A & B","items":[]}'],
+  ])("reads the description of %s as plain text", (_, text) => {
+    expect(parser.parse(text, FEED_URL).description).toBe("A & B");
+  });
+
   it("drops links that aren't web addresses", () => {
     const text = `<rss version="2.0"><channel><title>x</title><item><title>t</title>
       <link>javascript:alert(1)</link></item></channel></rss>`;

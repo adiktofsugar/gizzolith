@@ -138,6 +138,22 @@ describe("AddFeedDialog", () => {
     expect(screen.getByText("No feeds found for “node.js”")).toBeTruthy();
   });
 
+  it("repeats the search in the other source", async () => {
+    show();
+    const alpha = { url: "https://alpha.example/feed", title: "Alpha", siteUrl: null, description: null };
+    search.mockResolvedValueOnce([]);
+    await searchFor("some letters");
+    await screen.findByText("No feeds found for “some letters”");
+
+    search.mockResolvedValueOnce([{ ...alpha, subscriberCount: null }]);
+    await userEvent.click(screen.getByRole("radio", { name: "Kagi Small Web" }));
+    expect(await screen.findByText("Alpha")).toBeTruthy();
+    expect(search.mock.calls).toEqual([
+      ["some letters", "feedly"],
+      ["some letters", "small-web"],
+    ]);
+  });
+
   it("says when a search finds nothing or fails", async () => {
     show();
     search.mockResolvedValueOnce([]);

@@ -48,7 +48,7 @@ describe("AddFeedStore", () => {
     search.mockResolvedValue([foundFeed("a")]);
     store.setAddress(` ${query} `);
     await store.submit();
-    expect(search).toHaveBeenCalledExactlyOnceWith(query);
+    expect(search).toHaveBeenCalledExactlyOnceWith(query, "feedly");
     expect(store.searchResults).toEqual({ query, feeds: [foundFeed("a")] });
     expect(find).not.toHaveBeenCalled();
 
@@ -66,7 +66,7 @@ describe("AddFeedStore", () => {
     store.setAddress(input);
     await store.submit();
     expect(find).toHaveBeenCalledExactlyOnceWith(input);
-    expect(search).toHaveBeenCalledExactlyOnceWith(input);
+    expect(search).toHaveBeenCalledExactlyOnceWith(input, "feedly");
     expect(store).toMatchObject({ searchResults: { query: input }, error: null, addressError });
     store.close();
     expect(store.addressError).toBeNull();
@@ -81,6 +81,23 @@ describe("AddFeedStore", () => {
     await store.submit();
     expect(search).not.toHaveBeenCalled();
     expect(store.error).toBe(error);
+  });
+
+  it("repeats a search in another source, even if it failed, but not after closing", async () => {
+    search.mockRejectedValueOnce(new Error("Feedly is down"));
+    store.setAddress("some letters");
+    await store.submit();
+    expect(store.error).toEqual(new Error("Feedly is down"));
+
+    search.mockResolvedValue([foundFeed("a")]);
+    store.setAddress("something else");
+    await store.setSource("small-web");
+    expect(search).toHaveBeenLastCalledWith("some letters", "small-web");
+    expect(store).toMatchObject({ error: null, searchResults: { query: "some letters", feeds: [foundFeed("a")] } });
+
+    store.close();
+    await store.setSource("feedly");
+    expect(search).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the other results after adding one", async () => {

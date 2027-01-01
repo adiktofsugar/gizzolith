@@ -6,7 +6,7 @@ export function samplePost(title: string, details: Partial<ParsedPost> = {}): Pa
 }
 
 export function sampleFeed(title: string, posts: ParsedPost[]): ParsedFeed {
-  return { title, siteUrl: "https://site.example/", posts };
+  return { title, description: null, siteUrl: "https://site.example/", posts };
 }
 
 export function rssDocument(title: string, posts: { title: string; date?: string }[] = []): string {

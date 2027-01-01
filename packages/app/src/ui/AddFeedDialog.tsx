@@ -1,15 +1,30 @@
-import { AddFeedStore, describeError, PlatformStore } from "@feed-reader/core";
-import { Alert, Button, Divider, FileButton, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
+import { AddFeedStore, describeError, type FeedSource, PlatformStore } from "@feed-reader/core";
+import {
+  Alert,
+  Button,
+  Divider,
+  FileButton,
+  Group,
+  Modal,
+  SegmentedControl,
+  Stack,
+  Text,
+  TextInput,
+} from "@mantine/core";
 import { IconCheck } from "@tabler/icons-react";
 import { observer } from "mobx-react-lite";
 import type { FormEvent } from "react";
 import { FeedSearchResults } from "./FeedSearchResults.tsx";
 import { useService } from "./hooks.ts";
 
+const SOURCE_NAMES: Record<FeedSource, string> = { feedly: "Feedly", "small-web": "Kagi Small Web" };
+const SOURCES: FeedSource[] = ["feedly", "small-web"];
+const SOURCE_CHOICES = SOURCES.map((source) => ({ value: source, label: SOURCE_NAMES[source] }));
+
 export const AddFeedDialog = observer(function AddFeedDialog() {
   const store = useService(AddFeedStore);
   const { platform } = useService(PlatformStore);
-  const { address, addedMessage, addressError, chosenFeed, error, looksLikeAddress, isWorking } = store;
+  const { address, addedMessage, addressError, chosenFeed, error, looksLikeAddress, isWorking, source } = store;
   // A search result shows its own error and progress.
   const fieldError = chosenFeed === null ? error : null;
   const isFieldWorking = isWorking && chosenFeed === null;
@@ -37,13 +52,21 @@ export const AddFeedDialog = observer(function AddFeedDialog() {
             <TextInput
               data-autofocus
               label="Name, topic or address"
-              description="If there's no feed at that address, this searches Feedly."
+              description={`If there's no feed at that address, this searches ${SOURCE_NAMES[source]}.`}
               placeholder="woodworking or example.com"
               autoCapitalize="none"
               autoCorrect="off"
               value={address}
               onChange={(event) => store.setAddress(event.currentTarget.value)}
               error={fieldError !== null && describeError(fieldError)}
+            />
+            <SegmentedControl
+              fullWidth
+              aria-label="Search in"
+              data={SOURCE_CHOICES}
+              value={source}
+              disabled={isWorking}
+              onChange={(value) => void store.setSource(value)}
             />
             <Group justify="flex-end">
               <Button type="submit" loading={isFieldWorking} disabled={isWorking || !address.trim()}>

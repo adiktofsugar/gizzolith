@@ -15,6 +15,7 @@
     "package:windows": "pnpm --filter @feed-reader/app run package:windows",
     "package:android": "pnpm --filter @feed-reader/app run package:android",
     "package:linux": "pnpm --filter @feed-reader/app run package:linux",
+    "update:small-web": "pnpm --filter @feed-reader/core run update:small-web",
     "check": "wireit",
     "check:scripts": "wireit",
     "test": "wireit",

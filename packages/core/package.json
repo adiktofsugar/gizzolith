@@ -11,13 +11,15 @@
   "scripts": {
     "clean": "git clean -ffdX -e \"!node_modules\" .",
     "check": "wireit",
-    "test": "wireit"
+    "test": "wireit",
+    "update:small-web": "UV_THREADPOOL_SIZE=64 tsx scripts/update-small-web.ts"
   },
   "wireit": {
     "check": {
-      "command": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+      "command": "tsc -p tsconfig.json && tsc -p tsconfig.test.json && tsc -p tsconfig.scripts.json",
       "files": [
         "src/**",
+        "scripts/**",
         "test-support/**",
         "../reader-engine/src/**",
         "../pdf-references/src/**",
@@ -61,6 +63,7 @@
     "file-type": "^22.4.0",
     "fuse.js": "^7.5.0",
     "htmlparser2": "^12.0.0",
+    "minisearch": "^7.3.0",
     "mobx": "^7.1.9",
     "p-map": "^7.1.2",
     "whatwg-mimetype": "^7.0.0",
@@ -69,6 +72,8 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/whatwg-mimetype": "^5.0.0",
+    "p-limit": "^7.3.3",
+    "tsx": "^4.23.18",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2",
