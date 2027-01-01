@@ -39,6 +39,9 @@ export interface Post {
   content: SavedContent | null;
 }
 
+/** As much of a post as finding it by title needs. */
+export type PostTitle = Pick<Post, "id" | "feedId" | "feedTitle" | "title" | "date">;
+
 /** A post whose main content is still to be decided, or has to be again. */
 export interface UnpreparedPost extends ContentKey {
   id: number;
@@ -257,6 +260,16 @@ export class Library {
   async listPosts(filter: PostFilter, limit: number): Promise<Post[]> {
     const newestFirst = desc(filter.opened ? lastOpenedAt : post.sortAt);
     return this.selectPosts(filter).orderBy(newestFirst, desc(post.id)).limit(limit);
+  }
+
+  /** Lists every post except those of removed feeds, newest first. */
+  async listPostTitles(): Promise<PostTitle[]> {
+    return this.database.orm
+      .select({ id: post.id, feedId: post.feedId, feedTitle, title: post.title, date: post.sortAt })
+      .from(post)
+      .innerJoin(feed, eq(feed.id, post.feedId))
+      .where(isNull(feed.removedAt))
+      .orderBy(desc(post.sortAt), desc(post.id));
   }
 
   async countPosts(filter: PostFilter): Promise<number> {

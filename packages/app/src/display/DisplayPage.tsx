@@ -5,6 +5,7 @@ import { observer } from "mobx-react-lite";
 import { type CSSProperties, lazy, Suspense, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { LinkOpener } from "../platform/LinkOpener.ts";
+import { SearchButton } from "../search/SearchButton.tsx";
 import { DoneButton } from "../ui/DoneButton.tsx";
 import { ErrorAlert } from "../ui/ErrorAlert.tsx";
 import { useService } from "../ui/hooks.ts";
@@ -140,6 +141,7 @@ const Display = observer(function Display({ feedId, postId, listAddress }: Displ
             <Anchor component={Link} to={listAddress}>
               Back to posts
             </Anchor>
+            <SearchButton />
           </Container>
         </header>
         <Container size="md" pt="md">

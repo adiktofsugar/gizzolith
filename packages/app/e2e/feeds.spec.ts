@@ -54,6 +54,33 @@ test("add feeds, refresh, open, and manage a feed", async ({ page, expectToOpenL
     await expect(postTitles(page)).toHaveText(["Winter mulch", "Compost basics", "Pruning roses"]);
   });
 
+  await test.step("search for a post, then from there for another feed, and come back", async () => {
+    const searchField = page.getByLabel("Search feeds and post titles");
+    const results = page.getByRole("dialog").getByRole("button");
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await searchField.fill("notes");
+    await expect(results.first()).toHaveText(/Garden Notes.*Feed/);
+    await searchField.fill("compots");
+    await expect(results.first()).toHaveText(/Compost basics.*Garden Notes.*Post/);
+    await takeScreenshot(page, "search");
+    await searchField.press("Enter");
+    await expect(page.getByRole("heading", { name: "Compost basics" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await searchField.fill("kitchen");
+    await expect(results.first()).toHaveText(/Kitchen Log.*Feed/);
+    await results.first().click();
+    await expect(page.getByRole("heading", { name: "Kitchen Log" })).toBeVisible();
+    await expect(postTitles(page)).toHaveText(["Slow bread"]);
+
+    await page.keyboard.press("ControlOrMeta+K");
+    await searchField.fill("garden notes");
+    await expect(results.first()).toHaveText(/Garden Notes.*Feed/);
+    await searchField.press("Enter");
+    await expect(page.getByRole("heading", { name: "Garden Notes" })).toBeVisible();
+    await expect(postTitles(page)).toHaveText(["Winter mulch", "Compost basics", "Pruning roses"]);
+  });
+
   await test.step("rename a feed from its page", async () => {
     await page.getByRole("button", { name: "Rename feed" }).click();
     await page.getByLabel("Feed name").fill("My Garden");

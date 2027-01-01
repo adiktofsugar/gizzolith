@@ -63,11 +63,10 @@ const FeedName = observer(function FeedName({ feed }: { feed: Feed }) {
   );
 });
 
-export const FeedPage = observer(function FeedPage() {
+const FeedDetails = observer(function FeedDetails({ feedId }: { feedId: number }) {
   const store = useService(FeedStore);
   const external = useService(LinkOpener);
   const navigate = useNavigate();
-  const feedId = Number(useParams().feedId);
   const feed = store.allFeeds.find((candidate) => candidate.id === feedId);
 
   const { removeFeed, restoreFeed } = store.asyncStates;
@@ -144,3 +143,9 @@ export const FeedPage = observer(function FeedPage() {
     </Stack>
   );
 });
+
+export function FeedPage() {
+  const feedId = Number(useParams().feedId);
+  // Search can lead straight from one feed to another, which shouldn't inherit the first one's posts or errors.
+  return <FeedDetails key={feedId} feedId={feedId} />;
+}

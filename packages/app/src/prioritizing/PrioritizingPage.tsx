@@ -4,6 +4,7 @@ import { type HotkeyItem, useHotkeys } from "@mantine/hooks";
 import { observer } from "mobx-react-lite";
 import { Link, Navigate } from "react-router";
 import { describeWordCount } from "../content/word-count-text.ts";
+import { isSearchOpen } from "../search/search-dialog.ts";
 import { ErrorAlert } from "../ui/ErrorAlert.tsx";
 import { useService } from "../ui/hooks.ts";
 import { PriorityChoices } from "./PriorityChoices.tsx";
@@ -26,8 +27,9 @@ function usePrioritizingKeys(store: PrioritizingStore): void {
   /** Holding a key down would otherwise race through several posts. */
   function onFirstPress(perform: () => void) {
     return (event: KeyboardEvent) => {
-      // A shared link can open the dialog over this page.
-      if (!event.repeat && !addFeed.isOpen) perform();
+      // A shared link or the search shortcut can open a dialog over this page.
+      const isCovered = addFeed.isOpen || isSearchOpen();
+      if (!event.repeat && !isCovered) perform();
     };
   }
 

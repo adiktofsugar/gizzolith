@@ -2,6 +2,7 @@ import { FeedStore } from "@feed-reader/core";
 import { Anchor, Container, Group } from "@mantine/core";
 import { observer } from "mobx-react-lite";
 import { NavLink, Route, Routes } from "react-router";
+import { SearchButton } from "../search/SearchButton.tsx";
 import { StoragePage } from "../storage/StoragePage.tsx";
 import classes from "./AppLayout.module.css";
 import { ErrorAlert } from "./ErrorAlert.tsx";
@@ -38,7 +39,10 @@ export function AppLayout() {
             </Anchor>
           ))}
         </Group>
-        <RefreshStatus />
+        <Group gap="xs" align="flex-start" wrap="nowrap">
+          <SearchButton />
+          <RefreshStatus />
+        </Group>
       </Group>
       <RefreshError />
       <main>

@@ -1,4 +1,4 @@
-import { FeedStore } from "@feed-reader/core";
+import { FeedStore, PlatformStore } from "@feed-reader/core";
 import type { Token } from "@needle-di/core";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
@@ -13,6 +13,7 @@ describe("AppLayout", () => {
     const services = new Map<Token<unknown>, unknown>([
       [FeedStore, { feeds: [], allFeeds: [], lastCheckedAt: null, asyncStates }],
       [LinkOpener, {}],
+      [PlatformStore, { platform: "windows" }],
     ]);
     render(
       <MockServiceProvider services={services} path="/feeds/1">
