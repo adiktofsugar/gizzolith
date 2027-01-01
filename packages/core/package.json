@@ -12,7 +12,8 @@
     "clean": "git clean -ffdX -e \"!node_modules\" .",
     "check": "wireit",
     "test": "wireit",
-    "update:small-web": "UV_THREADPOOL_SIZE=64 tsx scripts/update-small-web.ts"
+    "update:small-web": "UV_THREADPOOL_SIZE=64 tsx scripts/update-small-web.ts",
+    "update:small-web-word-vectors": "tsx scripts/update-small-web-word-vectors.ts"
   },
   "wireit": {
     "check": {
@@ -37,6 +38,7 @@
       "command": "vitest run",
       "files": [
         "src/**",
+        "scripts/**",
         "test-support/**",
         "../reader-engine/src/**",
         "../pdf-references/src/**",
@@ -52,6 +54,7 @@
   "dependencies": {
     "@feed-reader/pdf-references": "workspace:*",
     "@feed-reader/reader-engine": "workspace:*",
+    "@huggingface/tokenizers": "^0.3.0",
     "@needle-di/core": "^1.2.1",
     "@noble/hashes": "^2.5.1",
     "domutils": "^4.1.2",

@@ -1,18 +1,22 @@
-import { inject, injectable } from "@needle-di/core";
+import { inject, injectable, injectAsync } from "@needle-di/core";
 import { action, computed, flow, flowResult, observable, observableRef } from "mobx";
 import { AsyncState, type Outcome } from "./AsyncState.ts";
 import { FeedNotFoundError } from "./FeedFetcher.ts";
-import { FeedSearch, type FeedSource, type FoundFeed } from "./FeedSearch.ts";
+import { FeedlySearch } from "./FeedlySearch.ts";
 import { FeedStore, type TextFile } from "./FeedStore.ts";
+import type { FeedSource, FoundFeed } from "./found-feed.ts";
 import type { Feed } from "./Library.ts";
 import { mobxFlow } from "./mobx-flow.ts";
 import { SharedText } from "./SharedText.ts";
+import { SmallWebIndex } from "./SmallWebIndex.ts";
 import { findWebAddress, hasWebScheme, looksLikeWebAddress } from "./web-address.ts";
 
 export interface SearchResults {
   query: string;
   feeds: FoundFeed[];
 }
+
+const RESULTS_PAGE_SIZE = 20;
 
 function withoutScheme(url: string): string {
   return url.replace(/^https?:/, "");
@@ -28,22 +32,23 @@ export class AddFeedStore {
   @observable accessor addedMessage: string | null = null;
   /** Where to search. */
   @observable accessor source: FeedSource = "feedly";
-  @observableRef accessor searchResults: SearchResults | null = null;
+  @observableRef accessor smallWeb: SmallWebIndex | null = null;
   /** Why what looked like an address was searched for instead. */
   @observableRef accessor addressError: unknown = null;
   /** The search result that's being added, or that was last. Null when the latest work was something else. */
   @observableRef accessor chosenFeed: FoundFeed | null = null;
-  readonly asyncStates = { search: new AsyncState(), receiveShared: new AsyncState() };
+  readonly asyncStates = { search: new AsyncState(), loadSmallWeb: new AsyncState(), receiveShared: new AsyncState() };
 
-  /** What was last searched for, even if that failed. */
-  private searchedQuery: string | null = null;
+  @observableRef private accessor feedlyResults: SearchResults | null = null;
+  @observable private accessor shownCount = RESULTS_PAGE_SIZE;
   /** Results that were added. Their feeds can end up with other addresses, because of redirects. */
   private readonly addedUrls = observable.set<string>();
 
   constructor(
     private readonly feeds = inject(FeedStore),
     private readonly sharedText = inject(SharedText),
-    private readonly feedSearch = inject(FeedSearch),
+    private readonly feedly = inject(FeedlySearch),
+    private readonly loadSmallWebIndex = injectAsync(SmallWebIndex, { lazy: true }),
   ) {}
 
   @computed get isWorking(): boolean {
@@ -51,12 +56,25 @@ export class AddFeedStore {
   }
 
   @computed get error(): unknown {
-    const failed = this.operations.find((operation) => operation.error !== null);
+    const failed = [...this.operations, this.asyncStates.loadSmallWeb].find((operation) => operation.error !== null);
     return failed?.error ?? null;
   }
 
   @computed get looksLikeAddress(): boolean {
     return looksLikeWebAddress(this.address);
+  }
+
+  /** Feedly's are from the latest search. The Small Web list's follow what's typed. */
+  @computed get searchResults(): SearchResults | null {
+    return this.source === "feedly" ? this.feedlyResults : this.smallWebResults;
+  }
+
+  @computed get shownFeeds(): FoundFeed[] {
+    return this.searchResults?.feeds.slice(0, this.shownCount) ?? [];
+  }
+
+  @computed get hasMoreFeeds(): boolean {
+    return (this.searchResults?.feeds.length ?? 0) > this.shownCount;
   }
 
   isAdded(found: FoundFeed): boolean {
@@ -75,17 +93,30 @@ export class AddFeedStore {
     this.isOpen = false;
     this.clearResult();
     this.clearSearch();
+    this.addedUrls.clear();
   }
 
   @action setAddress(address: string): void {
     this.address = address;
+    if (this.source === "small-web") this.showFirstFeeds();
   }
 
-  /** Repeats the latest search there, so that the sources can be compared. */
+  @action showMoreFeeds(): void {
+    this.shownCount += RESULTS_PAGE_SIZE;
+  }
+
+  /** Searches there for what's typed, so that the sources can be compared. */
   async setSource(source: FeedSource): Promise<void> {
     if (source === this.source) return;
     this.changeSource(source);
-    if (this.searchedQuery !== null) await flowResult(this.searchFeeds(this.searchedQuery));
+    const query = this.address.trim();
+    if (source === "small-web") {
+      await this.loadSmallWeb();
+      return;
+    }
+    // Nobody asked to send an address to Feedly, and it may be private.
+    const isSearch = query !== "" && !looksLikeWebAddress(query);
+    if (isSearch && this.feedlyResults?.query !== query) await flowResult(this.searchFeedly(query));
   }
 
   /** Adds an address, or searches when there's no feed there. */
@@ -118,6 +149,20 @@ export class AddFeedStore {
     return [addFeed, importOpml, this.asyncStates.search, this.asyncStates.receiveShared];
   }
 
+  @computed private get smallWebResults(): SearchResults | null {
+    const query = this.address.trim();
+    if (this.smallWeb === null || query === "" || hasWebScheme(query)) return null;
+    const feeds = this.smallWeb.search(query);
+    // It may not be meant as a search, so finding nothing isn't worth mentioning.
+    if (feeds.length === 0 && looksLikeWebAddress(query)) return null;
+    return { query, feeds };
+  }
+
+  private async loadSmallWeb(): Promise<void> {
+    if (this.smallWeb !== null) return;
+    await this.asyncStates.loadSmallWeb.run(() => flowResult(this.fetchSmallWeb()));
+  }
+
   private async receive(operation: () => Promise<void>): Promise<Outcome<void>> {
     const outcome = await this.asyncStates.receiveShared.run(operation);
     // Nothing else would show why sharing did nothing.
@@ -136,11 +181,15 @@ export class AddFeedStore {
     }
   }
 
+  @flow private *fetchSmallWeb() {
+    this.smallWeb = yield* mobxFlow(this.loadSmallWebIndex());
+  }
+
   @flow private *addOrSearch() {
     const input = this.address.trim();
     if (!input) return;
     if (!looksLikeWebAddress(input)) {
-      yield* mobxFlow(flowResult(this.searchFeeds(input)));
+      yield* mobxFlow(flowResult(this.search(input)));
       return;
     }
 
@@ -148,7 +197,7 @@ export class AddFeedStore {
     const isMissing = !outcome.isOk && outcome.error instanceof FeedNotFoundError;
     // A full address can't be a name or topic, and it may be private.
     if (!isMissing || hasWebScheme(input)) return;
-    yield* mobxFlow(flowResult(this.searchFeeds(input)));
+    yield* mobxFlow(flowResult(this.search(input)));
     this.addressError = outcome.error;
   }
 
@@ -164,13 +213,17 @@ export class AddFeedStore {
     return outcome;
   }
 
-  @flow private *searchFeeds(query: string) {
+  @flow private *search(query: string) {
+    if (this.source === "feedly") yield* mobxFlow(flowResult(this.searchFeedly(query)));
+    // The results are already there, unless loading the list failed.
+    else yield* mobxFlow(this.loadSmallWeb());
+  }
+
+  @flow private *searchFeedly(query: string) {
     this.clearResult();
     this.clearSearch();
-    this.searchedQuery = query;
-    const { source } = this;
-    const outcome = yield* mobxFlow(this.asyncStates.search.run(() => this.feedSearch.search(query, source)));
-    if (outcome.isOk) this.searchResults = { query, feeds: outcome.result };
+    const outcome = yield* mobxFlow(this.asyncStates.search.run(() => this.feedly.search(query)));
+    if (outcome.isOk) this.feedlyResults = { query, feeds: outcome.result };
   }
 
   /** The other results stay, so that several can be added. */
@@ -191,6 +244,14 @@ export class AddFeedStore {
 
   @action private changeSource(source: FeedSource): void {
     this.source = source;
+    this.addressError = null;
+    this.asyncStates.search.clearError();
+    this.asyncStates.loadSmallWeb.clearError();
+    this.showFirstFeeds();
+  }
+
+  @action private showFirstFeeds(): void {
+    this.shownCount = RESULTS_PAGE_SIZE;
   }
 
   @action private clearResult(): void {
@@ -200,9 +261,8 @@ export class AddFeedStore {
   }
 
   @action private clearSearch(): void {
-    this.searchResults = null;
-    this.searchedQuery = null;
+    this.feedlyResults = null;
     this.addressError = null;
-    this.addedUrls.clear();
+    this.showFirstFeeds();
   }
 }

@@ -3,13 +3,14 @@ import {
   type ContentCache,
   type ContentQueue,
   FeedNotFoundError,
-  type FeedSearch,
+  type FeedlySearch,
   FeedStore,
   type Library,
   type LibrarySnapshots,
   type Platform,
   PlatformStore,
   type SharedText,
+  type SmallWebIndex,
 } from "@feed-reader/core";
 import type { Token } from "@needle-di/core";
 import { act, render, screen } from "@testing-library/react";
@@ -18,9 +19,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MockServiceProvider } from "../../../test-support/MockServiceProvider.tsx";
 import { AddFeedDialog } from "../AddFeedDialog.tsx";
 
+const SMALL_WEB = Array.from({ length: 21 }, (_, index) => ({
+  url: `https://rust${index}.example/feed`,
+  title: `Rust ${index}`,
+  siteUrl: null,
+  description: null,
+  subscriberCount: null,
+}));
+const smallWeb = {
+  search: (query: string) => SMALL_WEB.filter((feed) => feed.title.toLowerCase().includes(query)),
+} as SmallWebIndex;
+
 describe("AddFeedDialog", () => {
   const find = vi.fn();
-  const search = vi.fn<FeedSearch["search"]>();
+  const search = vi.fn<FeedlySearch["search"]>();
   let dialog: AddFeedStore;
 
   beforeEach(() => {
@@ -36,7 +48,8 @@ describe("AddFeedDialog", () => {
     const queue = { start: vi.fn() } as unknown as ContentQueue;
     const fetcher = { find } as unknown as ConstructorParameters<typeof FeedStore>[1];
     const feeds = new FeedStore(library, fetcher, contents, {} as LibrarySnapshots, queue);
-    dialog = new AddFeedStore(feeds, {} as SharedText, { search } as unknown as FeedSearch);
+    const feedly = { search } as unknown as FeedlySearch;
+    dialog = new AddFeedStore(feeds, {} as SharedText, feedly, async () => smallWeb);
     dialog.open();
   });
 
@@ -138,20 +151,16 @@ describe("AddFeedDialog", () => {
     expect(screen.getByText("No feeds found for “node.js”")).toBeTruthy();
   });
 
-  it("repeats the search in the other source", async () => {
+  it("searches the Small Web list while typing, and shows more when asked", async () => {
     show();
-    const alpha = { url: "https://alpha.example/feed", title: "Alpha", siteUrl: null, description: null };
-    search.mockResolvedValueOnce([]);
-    await searchFor("some letters");
-    await screen.findByText("No feeds found for “some letters”");
-
-    search.mockResolvedValueOnce([{ ...alpha, subscriberCount: null }]);
     await userEvent.click(screen.getByRole("radio", { name: "Kagi Small Web" }));
-    expect(await screen.findByText("Alpha")).toBeTruthy();
-    expect(search.mock.calls).toEqual([
-      ["some letters", "feedly"],
-      ["some letters", "small-web"],
-    ]);
+    await userEvent.type(addressField(), "rus");
+    expect(await screen.findByText("Rust 0")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Search" })).toBeNull();
+    expect(screen.getAllByRole("listitem")).toHaveLength(20);
+    await userEvent.click(screen.getByRole("button", { name: "Show more of 21" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(21);
+    expect(search).not.toHaveBeenCalled();
   });
 
   it("says when a search finds nothing or fails", async () => {

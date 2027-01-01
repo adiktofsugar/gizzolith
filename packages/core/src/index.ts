@@ -18,7 +18,8 @@ export { CacheDatabase, Database, LibraryDatabase, type SqlRow, type SqlStatemen
 export { DisplayStore, DisplayStoreFactory } from "./DisplayStore.ts";
 export { DocumentWorkers } from "./DocumentWorkers.ts";
 export { FeedNotFoundError } from "./FeedFetcher.ts";
-export { FeedSearch, type FeedSource, type FoundFeed } from "./FeedSearch.ts";
+export { FeedlySearch } from "./FeedlySearch.ts";
+export { type FeedSource, type FoundFeed } from "./found-feed.ts";
 export { FeedStore, type RefreshProgress } from "./FeedStore.ts";
 export { HostPlatform, type Platform } from "./HostPlatform.ts";
 export { DEFAULT_FETCH_TIMEOUT_MS, type FetchOptions, HttpFetcher } from "./HttpFetcher.ts";
@@ -43,6 +44,8 @@ export { PlatformStore } from "./PlatformStore.ts";
 export { PostEditor } from "./PostEditor.ts";
 export { PostListStore, PostListStoreFactory } from "./PostListStore.ts";
 export { type SearchResult, SearchStore } from "./SearchStore.ts";
+export { SmallWebIndex } from "./SmallWebIndex.ts";
+export { SmallWebVectorFiles } from "./SmallWebVectorFiles.ts";
 export { SharedText } from "./SharedText.ts";
 export { StorageStore } from "./StorageStore.ts";
 export { TagStore } from "./TagStore.ts";

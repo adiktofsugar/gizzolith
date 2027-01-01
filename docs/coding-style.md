@@ -35,3 +35,18 @@ export class TagStore {
 
 `useReportedAction` shows a notification instead. It's for work outside stores, such as a small button in a list row,
 and for failures that can come after the component is gone.
+
+## Dependencies in unit tests
+
+Don't use a container in unit tests. Pass the dependencies to the constructor, either real ones or fakes with the same
+interface, so that a test shows what its class needs, and the compiler checks it:
+
+```ts
+const http = new FakeHttp();
+const fetcher = new FeedFetcher(http, new FeedParser());
+```
+
+The exception is a test of the container's setup itself, such as `tauri-providers.test.ts`.
+
+Keep logic out of providers' factories. Put it in a class or function that the factory calls, so that tests can use it
+too.

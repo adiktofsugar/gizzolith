@@ -54,16 +54,24 @@ const FoundFeedRow = observer(function FoundFeedRow({ feed }: { feed: FoundFeed 
 });
 
 export const FeedSearchResults = observer(function FeedSearchResults() {
-  const { searchResults } = useService(AddFeedStore);
+  const store = useService(AddFeedStore);
+  const { searchResults, shownFeeds } = store;
   if (!searchResults) return null;
   const { query, feeds } = searchResults;
   if (feeds.length === 0) return <Text c="dimmed">No feeds found for “{query}”</Text>;
 
   return (
-    <Stack component="ul" className={classes.list} aria-label="Search results">
-      {feeds.map((feed) => (
-        <FoundFeedRow key={feed.url} feed={feed} />
-      ))}
-    </Stack>
+    <>
+      <Stack component="ul" className={classes.list} aria-label="Search results">
+        {shownFeeds.map((feed) => (
+          <FoundFeedRow key={feed.url} feed={feed} />
+        ))}
+      </Stack>
+      {store.hasMoreFeeds && (
+        <Button variant="default" onClick={() => store.showMoreFeeds()}>
+          Show more of {feeds.length.toLocaleString()}
+        </Button>
+      )}
+    </>
   );
 });

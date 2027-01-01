@@ -180,6 +180,9 @@ importers:
       '@feed-reader/reader-engine':
         specifier: workspace:*
         version: link:../reader-engine
+      '@huggingface/tokenizers':
+        specifier: ^0.3.0
+        version: 0.3.0
       '@needle-di/core':
         specifier: ^1.2.1
         version: 1.2.1
@@ -483,6 +486,9 @@ packages:
 
   '@fontsource/noto-serif@6.0.1':
     resolution: {integrity: sha512-wQl79q0/bTFhUGS7kucXzkPYeHbnHQ0zngsdcxSDBOj92F0YSx39th9hoegsIcHELYhu2QpuuqlLHYTPWrkZNw==}
+
+  '@huggingface/tokenizers@0.3.0':
+    resolution: {integrity: sha512-QcDF5ptcpX7hy2UBY2cMfNXnixwlvnIfEb8KQQU+UrrpPJZ9DCCuD5aBYfhrAQB0Q/IL7R3aOOXKoCWEUUJkUA==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -2389,6 +2395,8 @@ snapshots:
   '@floating-ui/utils@0.2.13': {}
 
   '@fontsource/noto-serif@6.0.1': {}
+
+  '@huggingface/tokenizers@0.3.0': {}
 
   '@img/colour@1.1.0': {}
 

@@ -5,6 +5,7 @@ import {
   Divider,
   FileButton,
   Group,
+  Loader,
   Modal,
   SegmentedControl,
   Stack,
@@ -27,6 +28,8 @@ export const AddFeedDialog = observer(function AddFeedDialog() {
   const { address, addedMessage, addressError, chosenFeed, error, looksLikeAddress, isWorking, source } = store;
   // A search result shows its own error and progress.
   const fieldError = chosenFeed === null ? error : null;
+  const isListLoading = store.asyncStates.loadSmallWeb.isLoading;
+  const isSearchedByTyping = source === "small-web";
   const isFieldWorking = isWorking && chosenFeed === null;
 
   function submit(event: FormEvent): void {
@@ -52,13 +55,14 @@ export const AddFeedDialog = observer(function AddFeedDialog() {
             <TextInput
               data-autofocus
               label="Name, topic or address"
-              description={`If there's no feed at that address, this searches ${SOURCE_NAMES[source]}.`}
+              description={isSearchedByTyping ? undefined : "If there's no feed at that address, this searches Feedly."}
               placeholder="woodworking or example.com"
               autoCapitalize="none"
               autoCorrect="off"
               value={address}
               onChange={(event) => store.setAddress(event.currentTarget.value)}
               error={fieldError !== null && describeError(fieldError)}
+              rightSection={isListLoading ? <Loader size="xs" aria-label="Loading the list" /> : undefined}
             />
             <SegmentedControl
               fullWidth
@@ -68,11 +72,13 @@ export const AddFeedDialog = observer(function AddFeedDialog() {
               disabled={isWorking}
               onChange={(value) => void store.setSource(value)}
             />
-            <Group justify="flex-end">
-              <Button type="submit" loading={isFieldWorking} disabled={isWorking || !address.trim()}>
-                {looksLikeAddress ? "Add" : "Search"}
-              </Button>
-            </Group>
+            {(looksLikeAddress || !isSearchedByTyping) && (
+              <Group justify="flex-end">
+                <Button type="submit" loading={isFieldWorking} disabled={isWorking || !address.trim()}>
+                  {looksLikeAddress ? "Add" : "Search"}
+                </Button>
+              </Group>
+            )}
           </Stack>
         </form>
         {addressError !== null && (

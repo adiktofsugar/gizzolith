@@ -1,6 +1,6 @@
 import { inject, injectable } from "@needle-di/core";
 import { z } from "zod";
-import type { FoundFeed } from "./FeedSearch.ts";
+import type { FoundFeed } from "./found-feed.ts";
 import { HttpFetcher } from "./HttpFetcher.ts";
 import { decodeEntities, describeError, htmlToText } from "./plain-text.ts";
 import { resolveWebUrl } from "./web-address.ts";

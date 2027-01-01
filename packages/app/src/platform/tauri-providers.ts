@@ -9,11 +9,13 @@ import {
   LibraryDatabase,
   LibrarySnapshots,
   SharedText,
+  SmallWebVectorFiles,
 } from "@feed-reader/core";
 import { type Container, defineProviders } from "@needle-di/core";
 import { BrowserContentReader } from "../content/BrowserContentReader.ts";
 import { BrowserDocumentWorkers } from "../display/BrowserDocumentWorkers.ts";
 import { BrowserImageAddresses } from "../display/BrowserImageAddresses.ts";
+import { BundledSmallWebVectorFiles } from "./BundledSmallWebVectorFiles.ts";
 import { TauriCommands } from "./TauriCommands.ts";
 import { TauriContentFiles } from "./TauriContentFiles.ts";
 import { type DatabaseName, TauriDatabase } from "./TauriDatabase.ts";
@@ -41,4 +43,5 @@ export const tauriProviders = defineProviders(
   { provide: ImageAddresses, useClass: BrowserImageAddresses },
   { provide: LibrarySnapshots, useClass: TauriSnapshots },
   { provide: SharedText, useClass: TauriSharedText },
+  { provide: SmallWebVectorFiles, useClass: BundledSmallWebVectorFiles },
 );
