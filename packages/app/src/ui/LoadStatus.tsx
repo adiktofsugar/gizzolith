@@ -12,5 +12,5 @@ interface LoadStatusProps {
 /** Stands in for data that isn't there yet, and says so when loading it failed. */
 export function LoadStatus({ errorTitle, error, isLoaded, onRetry }: LoadStatusProps) {
   if (error !== null) return <ErrorAlert title={errorTitle} error={error} onRetry={onRetry} />;
-  return isLoaded ? null : <Text c="dimmed">Loading...</Text>;
+  return isLoaded ? null : <Text c="dimmed" data-loading>Loading...</Text>;
 }

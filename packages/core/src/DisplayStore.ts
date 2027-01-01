@@ -1,5 +1,5 @@
 import { inject, injectable } from "@needle-di/core";
-import { action, computed, flow, flowResult, observable, observableRef } from "mobx";
+import { action, computed, flow, flowResult, observable, observableRef, when } from "mobx";
 import { AsyncState, type Outcome } from "./AsyncState.ts";
 import type { ContentBody } from "./ContentCache.ts";
 import { ContentQueue } from "./ContentQueue.ts";
@@ -27,6 +27,7 @@ export class DisplayStore {
     open: new AsyncState(),
     changeContent: new AsyncState(),
     refreshPost: new AsyncState(),
+    saveProgress: new AsyncState(),
     resetReadPercent: new AsyncState(),
   };
 
@@ -124,18 +125,23 @@ export class DisplayStore {
     this.lastPercent = this.readPercent;
   }
 
-  async saveProgress(): Promise<void> {
-    const { post, readPercent, lastPercent } = this;
-    if (!post || lastPercent === null) return;
-    const isSaved = readPercent <= this.savedReadPercent && lastPercent === this.savedLastPercent;
-    if (isSaved) return;
-    await this.editor.saveProgress(post.id, { furthestPercent: readPercent, lastPercent });
-    this.savedReadPercent = readPercent;
-    this.savedLastPercent = lastPercent;
+  saveProgress(): Promise<Outcome<void>> {
+    return this.asyncStates.saveProgress.run(() => this.saveChangedProgress());
   }
 
   resetReadPercent(): Promise<Outcome<void>> {
     return this.asyncStates.resetReadPercent.run(() => flowResult(this.startOver()));
+  }
+
+  private async saveChangedProgress(): Promise<void> {
+    const { post, readPercent, lastPercent } = this;
+    if (!post || lastPercent === null) return;
+    const isSaved = readPercent <= this.savedReadPercent && lastPercent === this.savedLastPercent;
+    // Saving during a reset would bring back what it clears.
+    if (isSaved || this.asyncStates.resetReadPercent.isLoading) return;
+    await this.editor.saveProgress(post.id, { furthestPercent: readPercent, lastPercent });
+    this.savedReadPercent = readPercent;
+    this.savedLastPercent = lastPercent;
   }
 
   private async startOpening(feedId: number, postId: number): Promise<Outcome<void>> {
@@ -156,6 +162,7 @@ export class DisplayStore {
   @flow private *startOver() {
     const { post } = this;
     if (!post) return;
+    yield* mobxFlow(when(() => !this.asyncStates.saveProgress.isLoading));
     yield* mobxFlow(this.editor.resetReadPercent(post.id));
     this.hasReset = true;
     this.savedReadPercent = 0;

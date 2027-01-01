@@ -63,6 +63,7 @@ export class ArticleScrollTracker {
     window.removeEventListener("scroll", this.handleScroll);
     for (const name of INPUT_EVENTS) window.removeEventListener(name, this.noteInput, { capture: true });
     clearTimeout(this.settleTimer);
+    this.markLoading(false);
   }
 
   private readonly noteInput = (): void => {
@@ -78,7 +79,16 @@ export class ArticleScrollTracker {
     this.keepPlace();
     // Until images load, an article is shorter than it will be, so it isn't measured straight away.
     clearTimeout(this.settleTimer);
-    this.settleTimer = window.setTimeout(() => this.reportPlace(), SETTLE_MS);
+    this.markLoading(true);
+    this.settleTimer = window.setTimeout(() => {
+      this.reportPlace();
+      this.markLoading(false);
+    }, SETTLE_MS);
+  }
+
+  /** Nothing shows that the article is yet to be measured, but the end-to-end tests have to wait for it. */
+  private markLoading(isLoading: boolean): void {
+    this.article.toggleAttribute("data-loading", isLoading);
   }
 
   private aimAgain(): void {
@@ -97,7 +107,9 @@ export class ArticleScrollTracker {
       return;
     }
     this.target = target;
-    window.scrollTo(0, target);
+    // Browsers round to the screen's pixels, so correcting less than one could go back and forth forever.
+    const isInPlace = Math.abs(target - window.scrollY) < 1;
+    if (!isInPlace) window.scrollTo(0, target);
     this.keptScroll = window.scrollY;
   }
 

@@ -4,6 +4,7 @@ import { addFeed } from "./add-feed.ts";
 import { test } from "./app-test.ts";
 import { FIXTURE_ORIGIN, LIBRARY_PDF, LIBRARY_PDF_PAGES } from "./fixture-sites.ts";
 import { takeScreenshot } from "./screenshots.ts";
+import { waitUntilStill } from "./wait-until-still.ts";
 
 const PDF_PAGE_WIDTH = 612;
 const BELOW_HEADER = HEADER_HEIGHT + 10;
@@ -32,6 +33,8 @@ async function openPostWhereLeft(page: Page, title: string): Promise<void> {
 /** Starts the post over, since an earlier test may have left it further on. */
 async function openPost(page: Page, title: string): Promise<void> {
   await openPostWhereLeft(page, title);
+  // What's in view at first counts as read, but not until the post is measured.
+  await waitUntilStill(page);
   const reset = page.getByRole("button", { name: "Reset to 0% read" });
   if (await reset.isDisabled()) return;
   await reset.click();
@@ -223,7 +226,7 @@ test("read what a PDF cites when it has no links, and step through a range", asy
   const previous = page.getByRole("button", { name: "Previous reference" });
   await expect(page.getByRole("dialog", { name: "Reference 1 (1 of 3)" })).toBeInViewport({ ratio: 1 });
   await expect(previous).toBeDisabled();
-  await page.waitForTimeout(300);
+  await waitUntilStill(page);
   const nextBefore = await next.boundingBox();
   await next.click();
   await expect(page.getByRole("dialog", { name: "Reference 2 (2 of 3)" })).toContainText("Storms and gardens");
@@ -256,7 +259,7 @@ test("find the PDF settings that are rarely needed under Advanced", async ({ pag
   await page.getByRole("button", { name: "Advanced" }).click();
   await expect(columns).toBeVisible();
   await expect(page.getByRole("slider", { name: "Margin" })).toBeVisible();
-  await page.waitForTimeout(300);
+  await waitUntilStill(page);
   await takeScreenshot(page, "advanced");
   const settings = (await page.getByRole("dialog").boundingBox())!;
   expect(settings.y + settings.height).toBeLessThanOrEqual(await windowHeight(page));
@@ -274,7 +277,7 @@ test("keep the place in a PDF when the text size changes", async ({ page }) => {
     const box = await secondPage.boundingBox({ timeout: 200 });
     expect(box!.y).toBeLessThan(-300);
   }).toPass(SCROLL_RETRIES);
-  await page.waitForTimeout(500);
+  await waitUntilStill(page);
 
   await page.getByRole("button", { name: "Peek at original" }).click();
   const textAtTop = async () => {
@@ -295,7 +298,7 @@ test("keep the place in a PDF when the text size changes", async ({ page }) => {
   await page.getByRole("slider", { name: "Font size" }).focus();
   for (let press = 0; press < 8; press += 1) await page.keyboard.press("ArrowUp");
   await expect.poll(async () => (await secondPage.boundingBox())?.height ?? 0).toBeGreaterThan(heightBefore * 1.2);
-  await page.waitForTimeout(500);
+  await waitUntilStill(page);
   const after = await textAtTop();
   // Percent of the original page's height; a line is under 2.
   expect(Math.abs(after - before)).toBeLessThan(5);
@@ -316,25 +319,31 @@ test("remember how much of a post was read", async ({ page }) => {
 
   await openPostWhereLeft(page, "Paper");
   await expect(page.getByRole("img", { name: `Page ${LIBRARY_PDF_PAGES}`, exact: true })).toBeInViewport();
-  await page.waitForTimeout(1500);
+  await waitUntilStill(page);
   await page.getByRole("link", { name: "Back to posts" }).click();
   await expect(row).toContainText("100% read");
 });
 
-for (const title of ["Full essay", "Paper"]) {
+for (const { title, length } of [
+  { title: "Full essay", length: 1 },
+  { title: "Paper", length: LIBRARY_PDF_PAGES },
+]) {
   test(`open "${title}" where it was left, and skip to the furthest read`, async ({ page }) => {
     const footer = page.getByRole("contentinfo");
     const skip = page.getByRole("button", { name: "Go to furthest read" });
     const leave = async () => {
-      // The wheel's movement is smoothed out, and what was drawn on the way changes the height.
-      await page.waitForTimeout(1500);
+      await waitUntilStill(page);
       const left = await amountAbove(page);
       await page.getByRole("link", { name: "Back to posts" }).click();
       await expect(footer).toBeHidden();
       return left;
     };
-    const expectToBeNear = (place: number) =>
-      expect.poll(async () => Math.abs((await amountAbove(page)) - place)).toBeLessThan(0.02);
+    const expectToBeNear = async (place: number, tolerance = 0.02) => {
+      await waitUntilStill(page);
+      expect(Math.abs((await amountAbove(page)) - place)).toBeLessThan(tolerance);
+    };
+    // The furthest point is saved as a whole percentage, so it can be half a percent off.
+    const furthestTolerance = 0.005 * length + 0.02;
 
     await openPost(page, title);
     await expect(page.getByRole("article").or(page.getByRole("img", { name: "Page 1", exact: true })).first()).toBeVisible();
@@ -349,9 +358,9 @@ for (const title of ["Full essay", "Paper"]) {
     await openPostWhereLeft(page, title);
     await expectToBeNear(furthest);
     await expect(skip).toBeHidden();
-    // Drawing pages changes the distance to scroll.
-    await page.waitForTimeout(1000);
-    await page.mouse.wheel(0, -0.7 * (await scrollTop(page)));
+    const scrollBefore = await scrollTop(page);
+    await page.mouse.wheel(0, -0.7 * scrollBefore);
+    await expect.poll(() => scrollTop(page)).toBeLessThan(scrollBefore);
     const earlier = await leave();
     expect(earlier).toBeLessThan(furthest * 0.6);
 
@@ -365,8 +374,8 @@ for (const title of ["Full essay", "Paper"]) {
 
     await openPostWhereLeft(page, title);
     await skip.click();
-    await expectToBeNear(furthest);
     await expect(skip).toBeHidden();
+    await expectToBeNear(furthest, furthestTolerance);
   });
 }
 
@@ -413,10 +422,11 @@ test("keep tags and the percentage in view while reading", async ({ page }) => {
 
 for (const title of ["Paper", "Annotated paper"]) {
   test(`start "${title}" over`, async ({ page }) => {
-    await openPost(page, title);
+    // A post that fits in the window only counts as read if it hasn't been started over since it was opened.
+    await openPostWhereLeft(page, title);
     const footer = page.getByRole("contentinfo");
     const reset = page.getByRole("button", { name: "Reset to 0% read" });
-    await expect(page.getByRole("img", { name: "Page 1", exact: true })).toBeVisible();
+    await waitUntilStill(page);
     await expect(async () => {
       await page.mouse.wheel(0, 1500);
       await expect(reset).toBeInViewport({ timeout: 200 });
@@ -424,12 +434,11 @@ for (const title of ["Paper", "Annotated paper"]) {
     }).toPass(SCROLL_RETRIES);
     await takeScreenshot(page, "reset");
 
-    // The last turn of the wheel is still being smoothed out, which would move the page again after the reset.
-    await page.waitForTimeout(600);
+    // What's left of the last turn of the wheel would move the page again after the reset.
+    await waitUntilStill(page);
     await reset.click();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-    // Long enough for the view to be measured again, and saved.
-    await page.waitForTimeout(1500);
+    await waitUntilStill(page);
     await expect(footer.getByText("0% read", { exact: true })).toBeVisible();
     await page.getByRole("link", { name: "Back to posts" }).click();
     const row = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: title, exact: true }) });

@@ -14,6 +14,7 @@ describe("ArticleScrollTracker", () => {
     stopReturning: () => returnTo(null),
     recordRead,
   };
+  let article: HTMLElement;
   let articleHeight: number;
   let resize: () => void;
   let tracker: ArticleScrollTracker;
@@ -54,7 +55,7 @@ describe("ArticleScrollTracker", () => {
         disconnect() {}
       },
     );
-    const article = document.createElement("article");
+    article = document.createElement("article");
     article.getBoundingClientRect = () => new DOMRect(0, -window.scrollY, 100, articleHeight);
     tracker = new ArticleScrollTracker(article, store, ELEMENT_SCALE);
   });
@@ -81,6 +82,17 @@ describe("ArticleScrollTracker", () => {
     articleHeight = 2000;
     scrollTo(700);
     expect(window.scrollY).toBe(900);
+    expect(place.returnFraction).toBe(0.5);
+  });
+
+  it("settles when the browser rounds the scroll position", () => {
+    const roundedScrollTo = vi.fn((_x: number, y: number) => moveTo(y + 0.6));
+    vi.stubGlobal("scrollTo", roundedScrollTo);
+    returnTo(0.5);
+    tracker.start();
+    window.dispatchEvent(new Event("scroll"));
+    window.dispatchEvent(new Event("scroll"));
+    expect(roundedScrollTo).toHaveBeenCalledTimes(1);
     expect(place.returnFraction).toBe(0.5);
   });
 
@@ -135,7 +147,9 @@ describe("ArticleScrollTracker", () => {
     resizeTo(400);
     vi.advanceTimersByTime(400);
     expect(recordRead).not.toHaveBeenCalled();
+    expect(article.hasAttribute("data-loading")).toBe(true);
     vi.advanceTimersByTime(100);
+    expect(article.hasAttribute("data-loading")).toBe(false);
     expect(recordRead).toHaveBeenCalledExactlyOnceWith(0.25, true);
   });
 
@@ -143,6 +157,7 @@ describe("ArticleScrollTracker", () => {
     tracker.start();
     resizeTo(500);
     tracker.stop();
+    expect(article.hasAttribute("data-loading")).toBe(false);
     scrollTo(300);
     returnTo(0.5);
     vi.runAllTimers();

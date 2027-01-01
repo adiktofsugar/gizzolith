@@ -18,6 +18,10 @@ none for Linux, because Playwright can't control its webview.
 The tests share one app and one library, so they run one at a time and their order matters. `playwright.config.ts` says
 which files have to be first.
 
+Don't wait for a fixed time. Expect what should appear, or call `waitUntilStill` when nothing in particular does. It
+waits for scrolling and transitions to end, and for every `data-loading` attribute to go away, so give that attribute to
+anything else that tests have to wait for.
+
 ### Windows
 
 `pnpm test:e2e` builds the app, then starts and tests it from WSL. It has its own identifier, so it doesn't touch an
@@ -35,7 +39,7 @@ installed copy or its library.
 
 If the app doesn't start, the other tests are skipped.
 
-After turning the mouse wheel, wait before doing something else that scrolls. The webview smooths the wheel's movement
+After turning the mouse wheel, call `waitUntilStill` before doing something else that scrolls. The webview smooths the wheel's movement
 out, and what's left of it is added to the new position.
 
 ### Android

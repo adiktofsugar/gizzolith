@@ -3,6 +3,7 @@ import { addFeed } from "./add-feed.ts";
 import { test } from "./app-test.ts";
 import { FIXTURE_ORIGIN } from "./fixture-sites.ts";
 import { takeScreenshot } from "./screenshots.ts";
+import { waitUntilStill } from "./wait-until-still.ts";
 
 /** Leaves out the two whose content can't be had. */
 const ESSAY_COUNT = 6;
@@ -109,10 +110,11 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await expect(page.getByText("yard work", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("img", { name: "Page 1", exact: true })).toBeVisible();
-    await page.waitForTimeout(1500);
+    await waitUntilStill(page);
     await takeScreenshot(page, "display");
 
-    await page.goto("/history");
+    // Leaving this way saves how much was read, whereas loading another address could come before it's saved.
+    await page.getByRole("link", { name: "Back to posts" }).click();
     const titleLink = page.getByRole("link", { name: title, exact: true });
     const tagged = page.getByRole("main").getByRole("listitem").filter({ has: titleLink });
     await expect(tagged).toContainText("100% read");

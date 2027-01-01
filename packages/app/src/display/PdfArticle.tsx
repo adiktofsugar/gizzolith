@@ -167,7 +167,7 @@ const ReflowedPage = observer(function ReflowedPage(props: ReflowedPageProps) {
           )}
         </PageCanvas>
       ) : (
-        <div style={{ aspectRatio: 1 / shape }} />
+        <div data-loading style={{ aspectRatio: 1 / shape }} />
       )}
     </div>
   );
@@ -324,7 +324,7 @@ const PdfReader = observer(function PdfReader({ reader }: PdfReaderProps) {
   }, [returningTo, returnPage, virtualizer]);
 
   return (
-    <Stack className={classes.reader}>
+    <Stack className={classes.reader} data-loading={returningTo !== null || undefined}>
       <Group gap="xs" className={classes.toolbar}>
         <PeekToggle isPeeking={isPeeking} onChange={setIsPeeking} />
         <PdfSettings
@@ -403,5 +403,5 @@ export function PdfArticle({ contents }: PdfArticleProps) {
       </Alert>
     );
   }
-  return reader && <PdfReader reader={reader} />;
+  return reader ? <PdfReader reader={reader} /> : <div data-loading hidden />;
 }

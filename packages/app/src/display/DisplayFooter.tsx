@@ -10,15 +10,21 @@ import { TagEditor } from "./TagEditor.tsx";
 
 const SCROLL_PAUSE_MS = 500;
 
+/** Shows a failure in a notification, since the page may be gone by then. */
+async function saveProgress(store: DisplayStore): Promise<void> {
+  const saving = await store.saveProgress();
+  if (!saving.isOk) reportError(saving.error);
+}
+
 const ReadPercent = observer(function ReadPercent() {
   const store = useService(DisplayStore);
   const { readPercent, lastPercent } = store;
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void store.saveProgress().catch(reportError), SCROLL_PAUSE_MS);
+    const timer = window.setTimeout(() => void saveProgress(store), SCROLL_PAUSE_MS);
     return () => clearTimeout(timer);
   }, [store, readPercent, lastPercent]);
-  useEffect(() => () => void store.saveProgress().catch(reportError), [store]);
+  useEffect(() => () => void saveProgress(store), [store]);
 
   return (
     <Text size="sm" className={classes.percent}>

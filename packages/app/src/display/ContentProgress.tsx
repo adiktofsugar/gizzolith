@@ -14,7 +14,7 @@ const PROGRESS_DETAILS: Record<Exclude<ContentState["status"], "failed">, string
 export const ContentProgress = observer(function ContentProgress() {
   const store = useService(DisplayStore);
   const { state } = store;
-  if (!state) return null;
+  if (!state) return <div data-loading hidden />;
   if (state.status === "failed") {
     return (
       <Alert color="yellow" title="Couldn't get this post's content">
@@ -28,7 +28,7 @@ export const ContentProgress = observer(function ContentProgress() {
     );
   }
   return (
-    <Group gap="xs" role="status">
+    <Group gap="xs" role="status" data-loading>
       <Loader size="xs" />
       <Text c="dimmed">{PROGRESS_DETAILS[state.status]}</Text>
     </Group>

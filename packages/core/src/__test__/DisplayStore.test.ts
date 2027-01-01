@@ -264,6 +264,35 @@ describe("DisplayStore", () => {
     expect(store.returnFraction).toBeNull();
   });
 
+  it("doesn't save old progress over a reset that's under way", async () => {
+    await store.open(7, 1);
+    store.recordRead(1, false);
+    const reset = Promise.withResolvers<void>();
+    resetReadPercent.mockReturnValue(reset.promise);
+    const resetting = store.resetReadPercent();
+    await store.saveProgress();
+    reset.resolve();
+    await resetting;
+    await store.saveProgress();
+    expect(saveProgress).not.toHaveBeenCalled();
+  });
+
+  it.each(["finished", "failed"])("resets only once a save that's under way has %s", async (ending) => {
+    await store.open(7, 1);
+    store.recordRead(1, false);
+    const save = Promise.withResolvers<void>();
+    saveProgress.mockReturnValue(save.promise);
+    const saving = store.saveProgress();
+    const resetting = store.resetReadPercent();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(resetReadPercent).not.toHaveBeenCalled();
+    if (ending === "finished") save.resolve();
+    else save.reject(new Error("Disk error"));
+    await Promise.all([saving, resetting]);
+    expect(resetReadPercent).toHaveBeenCalledOnce();
+    expect(store.readPercent).toBe(0);
+  });
+
   it("starts over after a reset, saving less than before", async () => {
     findPost.mockResolvedValue({ ...POST, readPercent: 60, lastPercent: 60 });
     await store.open(7, 1);

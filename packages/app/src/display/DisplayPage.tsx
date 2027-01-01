@@ -83,7 +83,7 @@ const Article = observer(function Article() {
   if (!content) return <ContentProgress />;
   if (content.kind === "pdf") {
     return (
-      <Suspense>
+      <Suspense fallback={<div data-loading hidden />}>
         <PdfArticle contents={content.contents} />
       </Suspense>
     );
