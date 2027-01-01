@@ -263,6 +263,12 @@ test("find the PDF settings that are rarely needed under Advanced", async ({ pag
   await takeScreenshot(page, "advanced");
   const settings = (await page.getByRole("dialog").boundingBox())!;
   expect(settings.y + settings.height).toBeLessThanOrEqual(await windowHeight(page));
+  const footer = (await page.getByRole("contentinfo").boundingBox())!;
+  const isOverFooter = await page.getByRole("dialog").evaluate((dialog, y) => {
+    const { left, width } = dialog.getBoundingClientRect();
+    return dialog.contains(document.elementFromPoint(left + width / 2, y));
+  }, footer.y + 5);
+  expect(isOverFooter).toBe(true);
 
   const heightBefore = (await firstPage.boundingBox())!.height;
   await columns.getByText("1", { exact: true }).click();

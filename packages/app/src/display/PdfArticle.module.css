@@ -7,7 +7,8 @@
 .toolbar {
   position: sticky;
   top: calc(var(--display-header-height) + var(--mantine-spacing-xs));
-  z-index: 1;
+  /* Above the page's footer, which the settings can reach down to. */
+  z-index: 101;
   align-self: flex-end;
 }
 
