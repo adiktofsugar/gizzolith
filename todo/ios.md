@@ -10,7 +10,8 @@ Most of my friends have iOS devices. Nothing has been built or tried on iOS yet;
 
 ## Building
 
-It needs Xcode, so a Mac or a macOS runner. The repo has no remote yet, which a runner would need.
+It needs Xcode, so a Mac or a macOS runner. `docs/packaging.md` says how to add a platform to the release workflow. The
+runner doesn't have to build the pages, because they're an artifact from an earlier job.
 
 The Mac's newest supported macOS limits its Xcode version. Xcode 26 needs at least macOS 15.6. An older one may have
 trouble with devices on a newer iOS.

@@ -8,6 +8,28 @@
 
 `package:linux` sets `NO_STRIP` because the `strip` that Tauri downloads is too old for Fedora's libraries.
 
+## Releasing
+
+`.github/workflows/release.yml` builds the Windows and Android apps, and puts them in a GitHub release. It needs the
+secrets described in [Signing the Android app](#signing-the-android-app).
+
+1. Change `version` in `packages/app/src-tauri/tauri.conf.json`, and commit it. Android's version code is made from it, so
+   it always has to go up.
+2. Tag that commit with the same version, and push both:
+
+   ```sh
+   git tag v0.2.0
+   git push origin main v0.2.0
+   ```
+
+To only try the build, run the workflow by hand with `gh workflow run release.yml`. The apps are then in the run's
+artifacts.
+
+The release notes are `.github/release-notes.md`, which says how to install each app, followed by GitHub's list of changes.
+
+To add a platform, add a job that downloads the `frontend` artifact and uploads its app as `release-<platform>`. Then add
+the job to what `release` needs, and its instructions to the release notes.
+
 ## Icons
 
 They're made from two images in `packages/app/src-tauri`: `icon.png`, and `icon-small.png` for desktop sizes up to
@@ -31,6 +53,13 @@ Then describe it in `packages/app/src-tauri/gen/android/keystore.properties`, wh
 storeFile=/home/you/gizzolith.jks
 password=...
 keyAlias=gizzolith
+```
+
+The release workflow gets the key from two secrets:
+
+```sh
+base64 -w0 ~/gizzolith.jks | gh secret set ANDROID_KEYSTORE_BASE64
+gh secret set ANDROID_KEYSTORE_PASSWORD
 ```
 
 The Windows app isn't signed, so SmartScreen warns about the installer.
