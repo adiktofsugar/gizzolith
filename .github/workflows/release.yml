@@ -99,6 +99,24 @@ jobs:
           path: Gizzolith-windows-setup.exe
           if-no-files-found: error
 
+  # An installer made from mismatched NSIS parts reports success and does nothing.
+  test-windows-installer:
+    needs: windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-windows
+
+      - name: Install the app and start it
+        run: |
+          $installer = Start-Process ./Gizzolith-windows-setup.exe -ArgumentList "/S" -Wait -PassThru
+          if ($installer.ExitCode -ne 0) { throw "The installer failed with exit code $($installer.ExitCode)" }
+          $app = Start-Process "$env:LOCALAPPDATA/Gizzolith/gizzolith.exe" -PassThru
+          $exited = $app.WaitForExit(15000)
+          if ($exited) { throw "The app closed by itself with exit code $($app.ExitCode)" }
+          Stop-Process -Id $app.Id
+
   android:
     needs: frontend
     runs-on: ubuntu-latest
@@ -163,7 +181,7 @@ jobs:
 
   release:
     if: github.ref_type == 'tag'
-    needs: [windows, android]
+    needs: [windows, test-windows-installer, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
