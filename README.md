@@ -25,6 +25,8 @@ Android builds use your current Java. They've only been verified with Java 21.
 | `pnpm dev` | Runs the app here, and reloads it when the code changes |
 | `pnpm dev:windows` | The same, as a Windows app started from WSL |
 | `pnpm dev:android` | The same, on a connected device or an emulator |
+| `pnpm build` | Builds the app for this system, without an installer, as `packages/app/src-tauri/target/release/gizzolith` |
+| `pnpm clean` | Deletes what's been built, but not `node_modules`. Use it after moving the folder, since some builds remember where they were |
 | `pnpm check` | Checks types |
 | `pnpm test` | Runs the unit tests, including Rust's |
 | `pnpm test:e2e` | Builds the app for Windows, then starts and tests it from WSL |

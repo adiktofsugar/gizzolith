@@ -10,6 +10,7 @@
   "scripts": {
     "install-worker": "wireit",
     "build": "wireit",
+    "clean": "git clean -ffdX -e \"!node_modules\" . && rimraf vendor/document-worker/build",
     "check": "wireit",
     "test": "wireit"
   },

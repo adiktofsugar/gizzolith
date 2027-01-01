@@ -10,6 +10,7 @@
   },
   "scripts": {
     "build": "wireit",
+    "clean": "git clean -ffdX -e \"!node_modules\" .",
     "check": "wireit",
     "test": "wireit"
   },

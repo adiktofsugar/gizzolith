@@ -9,6 +9,7 @@
     "./pdf": "./src/pdf.ts"
   },
   "scripts": {
+    "clean": "git clean -ffdX -e \"!node_modules\" .",
     "check": "wireit",
     "test": "wireit"
   },
