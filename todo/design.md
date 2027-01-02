@@ -17,7 +17,3 @@ It's basically a weird way to say gizzard, so it could look like it's going into
 ## Too many pages / top level nav?
 
 Another thing I want to do is cut down on the pages more. History is fine, but does it need to be its own page? Does it need to be on the main headline? Probably not, but if it's not there then no one knows it exists.
-
-### Tags
-
-tags are weird and kinda suck. instead, we'll have saved lists, like google maps. At the end of a post, you can save it to a list with an optional note. You can save it to many lists. We'll have a top level nav item called "lists". You get a default list of "Favorites".

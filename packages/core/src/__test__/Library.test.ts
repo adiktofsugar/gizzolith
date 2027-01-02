@@ -84,13 +84,14 @@ describe("Library", () => {
 
   it("finds a post only under its own feed, even once that feed is removed", async () => {
     const [post] = await library.listPosts({ feedId: alpha.id }, 1);
+    const { listNote: _listNote, ...listed } = post!;
     await library.removeFeed(alpha.id);
     expect(await library.findPost(alpha.id, post!.id)).toEqual({
-      ...post,
+      ...listed,
       lastPercent: null,
       guid: "Fresh news",
       feedUrl: alpha.url,
-      tags: [],
+      savedIn: [],
     });
     expect(await library.findPost(beta.id, post!.id)).toBeNull();
   });
@@ -113,22 +114,59 @@ describe("Library", () => {
     expect(await library.listContentKeys([id])).toEqual([{ id, feedUrl: beta.url, guid: "100% real" }]);
   });
 
-  it("replaces a post's tags, and lists those in use on active feeds", async () => {
-    const freshId = await findPostId("Fresh news");
-    await library.setTags(freshId, ["rust", "ai"]);
-    await library.setTags(await findPostId("Old news"), ["ai"]);
-    await library.setTags(await findPostId("100% real"), ["math"]);
-    expect(await titles({ tag: "ai" })).toEqual(["Fresh news", "Old news"]);
-    expect((await library.findPost(alpha.id, freshId))?.tags).toEqual(["ai", "rust"]);
+  async function listCounts(): Promise<[string, number][]> {
+    const lists = await library.listSavedLists();
+    return lists.map((list) => [list.name, list.postCount]);
+  }
 
-    await library.setTags(freshId, ["rust"]);
-    await library.removeFeed(beta.id);
-    expect(await library.listTags()).toEqual([
-      { name: "ai", postCount: 1 },
-      { name: "rust", postCount: 1 },
+  async function findListId(name: string): Promise<number> {
+    const lists = await library.listSavedLists();
+    return lists.find((list) => list.name === name)!.id;
+  }
+
+  it("starts with one list, and creates others as posts are saved to them", async () => {
+    expect(await listCounts()).toEqual([["Favorites", 0]]);
+    const freshId = await findPostId("Fresh news");
+    await library.saveToList(freshId, "favorites", "So good");
+    await library.saveToList(freshId, "essays", null);
+    await library.saveToList(await findPostId("Old news"), "Favorites", null);
+    expect(await listCounts()).toEqual([["essays", 1], ["Favorites", 2]]);
+    const fresh = await library.findPost(alpha.id, freshId);
+    expect(fresh?.savedIn).toMatchObject([
+      { listName: "Favorites", note: "So good" },
+      { listName: "essays", note: null },
     ]);
-    await library.setTags(freshId, []);
-    expect((await library.findPost(alpha.id, freshId))?.tags).toEqual([]);
+  });
+
+  it("lists what was saved to a list, latest first, even from removed feeds", async () => {
+    const realId = await findPostId("100% real");
+    await library.saveToList(realId, "Favorites", "Typo");
+    clock.time += 1000;
+    await library.saveToList(await findPostId("Old news"), "Favorites", null);
+    await library.saveToList(realId, "Other", "Elsewhere");
+    clock.time += 1000;
+    await library.saveToList(realId, "Favorites", "Fixed");
+    await library.removeFeed(beta.id);
+
+    const listId = await findListId("Favorites");
+    const saved = await library.listPosts({ listId }, 10);
+    expect(saved.map((post) => [post.title, post.listNote])).toEqual([["Old news", null], ["100% real", "Fixed"]]);
+    expect(await library.countPosts({ listId })).toBe(2);
+
+    await library.removeFromList(realId, listId);
+    expect(await titles({ listId })).toEqual(["Old news"]);
+    expect((await library.findPost(beta.id, realId))?.savedIn).toMatchObject([{ listName: "Other" }]);
+  });
+
+  it("renames and deletes lists, keeping the posts themselves", async () => {
+    const freshId = await findPostId("Fresh news");
+    await library.saveToList(freshId, "Favorites", null);
+    await library.createList("Later");
+    await library.renameList(await findListId("Later"), "Someday");
+    await library.deleteList(await findListId("Favorites"));
+    expect(await listCounts()).toEqual([["Someday", 0]]);
+    expect((await library.findPost(alpha.id, freshId))?.savedIn).toEqual([]);
+    expect(await titles()).toHaveLength(3);
   });
 
   it("remembers the furthest a post has been read, and where it was left", async () => {

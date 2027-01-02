@@ -1,23 +1,51 @@
-import type { Post, PostFilter } from "@feed-reader/core";
+import { type ListedPost, PostEditor, type PostFilter } from "@feed-reader/core";
 import { Anchor, Group, Text } from "@mantine/core";
+import { IconBookmarkOff } from "@tabler/icons-react";
 import { Link, useLocation } from "react-router";
 import { PostContentState } from "../content/PostContentState.tsx";
 import { DoneButton } from "./DoneButton.tsx";
+import { useReportedAction, useService } from "./hooks.ts";
 import { PostList } from "./PostList.tsx";
 import classes from "./PostTable.module.css";
 import { PriorityArrows } from "./PriorityArrows.tsx";
 import { ReadProgress } from "./ReadProgress.tsx";
+import { RowAction } from "./RowAction.tsx";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const openedFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
+interface RemoveFromListProps {
+  post: ListedPost;
+  listId: number;
+}
+
+function RemoveFromList({ post, listId }: RemoveFromListProps) {
+  const editor = useService(PostEditor);
+  const remove = useReportedAction(() => editor.removeFromList(post.id, listId));
+  return (
+    <RowAction
+      name="Remove from list"
+      postTitle={post.title}
+      variant="subtle"
+      color="gray"
+      size="sm"
+      isDisabled={remove.isRunning}
+      onClick={() => remove.run()}
+    >
+      <IconBookmarkOff size={16} />
+    </RowAction>
+  );
+}
+
 interface PostRowProps {
-  post: Post;
+  post: ListedPost;
+  /** The list being shown, if it's one that posts are saved to. */
+  listId?: number;
   showFeed: boolean;
   showOpened: boolean;
 }
 
-function PostRow({ post, showFeed, showOpened }: PostRowProps) {
+function PostRow({ post, listId, showFeed, showOpened }: PostRowProps) {
   const { pathname, search } = useLocation();
   return (
     <li className={classes.row}>
@@ -35,6 +63,7 @@ function PostRow({ post, showFeed, showOpened }: PostRowProps) {
           <Group gap="xs" wrap="nowrap">
             <DoneButton post={post} size="compact-xs" />
             <PriorityArrows post={post} />
+            {listId !== undefined && <RemoveFromList post={post} listId={listId} />}
           </Group>
         </div>
       </Group>
@@ -61,6 +90,11 @@ function PostRow({ post, showFeed, showOpened }: PostRowProps) {
           <PostContentState post={post} />
         </div>
       </Group>
+      {post.listNote !== null && (
+        <Text size="sm" className={classes.note}>
+          {post.listNote}
+        </Text>
+      )}
     </li>
   );
 }
@@ -77,7 +111,13 @@ export function PostTable({ filter, showFeed = true, emptyMessage }: PostTablePr
       {(posts) => (
         <ul className={classes.list}>
           {posts.map((post) => (
-            <PostRow key={post.id} post={post} showFeed={showFeed} showOpened={filter.opened === true} />
+            <PostRow
+              key={post.id}
+              post={post}
+              listId={filter.listId}
+              showFeed={showFeed}
+              showOpened={filter.opened === true}
+            />
           ))}
         </ul>
       )}

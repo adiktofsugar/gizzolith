@@ -1,22 +1,23 @@
 import { DisplayStore, DisplayStoreFactory, type PostDetails } from "@feed-reader/core";
-import { ActionIcon, Anchor, Button, Container, Group, Menu, Stack, Text, Title } from "@mantine/core";
-import { IconArrowUpRight, IconDots, IconRotate } from "@tabler/icons-react";
+import { ActionIcon, Anchor, Container, Group, Menu, Stack, Text, Title } from "@mantine/core";
+import { IconArrowUpRight, IconDots } from "@tabler/icons-react";
 import { observer } from "mobx-react-lite";
 import { type CSSProperties, lazy, Suspense, useEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 import { LinkOpener } from "../platform/LinkOpener.ts";
 import { SearchButton } from "../search/SearchButton.tsx";
-import { DoneButton } from "../ui/DoneButton.tsx";
 import { ErrorAlert } from "../ui/ErrorAlert.tsx";
 import { useService } from "../ui/hooks.ts";
 import { LoadStatus } from "../ui/LoadStatus.tsx";
 import { ProvideService } from "../ui/ProvideService.tsx";
 import { ContentMenuItems } from "./ContentMenuItems.tsx";
 import { ContentProgress } from "./ContentProgress.tsx";
-import { DisplayFooter } from "./DisplayFooter.tsx";
 import classes from "./DisplayPage.module.css";
 import { HEADER_HEIGHT } from "./header-height.ts";
 import { NativeArticle } from "./NativeArticle.tsx";
+import { PostEnd } from "./PostEnd.tsx";
+import { ReadPercent } from "./ReadPercent.tsx";
+import { SkipButton } from "./SkipButton.tsx";
 
 // MuPDF is a 10 MB download that most posts don't need.
 const PdfArticle = lazy(async () => {
@@ -93,29 +94,6 @@ const Article = observer(function Article() {
   return <NativeArticle html={content.html} />;
 });
 
-const ResetButton = observer(function ResetButton() {
-  const store = useService(DisplayStore);
-
-  async function reset(): Promise<void> {
-    const resetting = await store.resetReadPercent();
-    if (resetting.isOk) window.scrollTo(0, 0);
-  }
-
-  return (
-    <Button
-      variant="default"
-      size="md"
-      leftSection={<IconRotate size={14} />}
-      aria-label="Reset to 0% read"
-      disabled={store.readPercent === 0}
-      loading={store.asyncStates.resetReadPercent.isLoading}
-      onClick={() => void reset()}
-    >
-      Reset
-    </Button>
-  );
-});
-
 interface DisplayProps {
   feedId: number;
   postId: number;
@@ -125,14 +103,13 @@ interface DisplayProps {
 const Display = observer(function Display({ feedId, postId, listAddress }: DisplayProps) {
   const stores = useService(DisplayStoreFactory);
   const [store] = useState(() => stores.create());
-  const navigate = useNavigate();
   useEffect(() => {
     void store.open(feedId, postId);
     return () => store.leave();
   }, [store, feedId, postId]);
 
   const { post, isLoaded } = store;
-  const { open, refreshPost, resetReadPercent } = store.asyncStates;
+  const { open } = store.asyncStates;
   return (
     <ProvideService token={DisplayStore} service={store}>
       <div style={{ "--display-header-height": `${HEADER_HEIGHT}px` } as CSSProperties}>
@@ -157,17 +134,13 @@ const Display = observer(function Display({ feedId, postId, listAddress }: Displ
             {post && (
               <>
                 {open.error === null && <Article />}
-                <Group justify="center" pt="xl" pb="xs">
-                  <DoneButton post={post} size="md" onDone={() => navigate("/")} onNotDone={() => store.refreshPost()} />
-                  <ResetButton />
-                </Group>
-                <ErrorAlert title="Couldn't reset how much you've read" error={resetReadPercent.error} />
-                <ErrorAlert title="Couldn't update this post" error={refreshPost.error} />
+                <PostEnd post={post} />
               </>
             )}
           </Stack>
         </Container>
-        {post && <DisplayFooter post={post} />}
+        <SkipButton />
+        {post && <ReadPercent />}
       </div>
     </ProvideService>
   );

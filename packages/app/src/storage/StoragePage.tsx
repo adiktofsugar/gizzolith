@@ -100,7 +100,7 @@ const SavedContent = observer(function SavedContent() {
             The next check for new posts only brings back what feeds still have, which is usually just their latest
             posts. Older posts may be left with nothing to read.
           </Text>
-          <Text>Your feeds, the list of posts, priorities, tags and history are kept.</Text>
+          <Text>Your feeds, the list of posts, priorities, lists and history are kept.</Text>
         </ConfirmedButton>
         <ErrorAlert title="Couldn't delete feed content" error={deleteFeedContent.error} />
       </StorageGroup>

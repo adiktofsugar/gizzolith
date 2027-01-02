@@ -110,6 +110,22 @@ export const LIBRARY_MIGRATIONS: Migrations = [
     // The furthest point is the best guess at where reading stopped.
     `UPDATE post_progress SET last_percent = percent`,
   ],
+  [
+    `DROP TABLE post_tag`,
+    `CREATE TABLE saved_list (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE COLLATE NOCASE
+    )`,
+    `INSERT INTO saved_list (name) VALUES ('Favorites')`,
+    `CREATE TABLE saved_post (
+      list_id INTEGER NOT NULL REFERENCES saved_list (id),
+      post_id INTEGER NOT NULL REFERENCES post (id),
+      note TEXT,
+      saved_at INTEGER NOT NULL,
+      PRIMARY KEY (list_id, post_id)
+    )`,
+    `CREATE INDEX saved_post_by_post ON saved_post (post_id)`,
+  ],
 ];
 
 export const CACHE_MIGRATIONS: Migrations = [

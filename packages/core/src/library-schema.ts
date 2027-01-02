@@ -77,15 +77,26 @@ export const postDone = sqliteTable("post_done", {
   doneAt: integer("done_at").notNull(),
 });
 
-export const postTag = sqliteTable(
-  "post_tag",
+export const savedList = sqliteTable("saved_list", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  /** Compared without regard to capitals, so "Recipes" and "recipes" can't both exist. */
+  name: text("name").notNull().unique(),
+});
+
+/** Which lists each post was saved to. */
+export const savedPost = sqliteTable(
+  "saved_post",
   {
+    listId: integer("list_id")
+      .notNull()
+      .references(() => savedList.id),
     postId: integer("post_id")
       .notNull()
       .references(() => post.id),
-    name: text("name").notNull(),
+    note: text("note"),
+    savedAt: integer("saved_at").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.postId, table.name] }), index("post_tag_by_name").on(table.name)],
+  (table) => [primaryKey({ columns: [table.listId, table.postId] }), index("saved_post_by_post").on(table.postId)],
 );
 
 export const postProgress = sqliteTable("post_progress", {

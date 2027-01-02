@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { HEADER_HEIGHT } from "../src/display/header-height.ts";
 import { addFeed } from "./add-feed.ts";
 import { test } from "./app-test.ts";
@@ -40,6 +40,10 @@ async function openPost(page: Page, title: string): Promise<void> {
   await reset.click();
   await expect(reset).toBeDisabled();
   await expect.poll(() => scrollTop(page)).toBe(0);
+}
+
+function readPercent(page: Page): Locator {
+  return page.getByText(/^\d+% read$/);
 }
 
 function scrollTop(page: Page): Promise<number> {
@@ -263,12 +267,6 @@ test("find the PDF settings that are rarely needed under Advanced", async ({ pag
   await takeScreenshot(page, "advanced");
   const settings = (await page.getByRole("dialog").boundingBox())!;
   expect(settings.y + settings.height).toBeLessThanOrEqual(await windowHeight(page));
-  const footer = (await page.getByRole("contentinfo").boundingBox())!;
-  const isOverFooter = await page.getByRole("dialog").evaluate((dialog, y) => {
-    const { left, width } = dialog.getBoundingClientRect();
-    return dialog.contains(document.elementFromPoint(left + width / 2, y));
-  }, footer.y + 5);
-  expect(isOverFooter).toBe(true);
 
   const heightBefore = (await firstPage.boundingBox())!.height;
   await columns.getByText("1", { exact: true }).click();
@@ -356,7 +354,7 @@ for (const { title, length } of [
     await page.mouse.move(400, 300);
     await expect(async () => {
       await page.mouse.wheel(0, 500);
-      const percent = Number.parseInt(await footer.getByText("% read").innerText());
+      const percent = Number.parseInt(await readPercent(page).innerText());
       expect(percent).toBeGreaterThan(60);
     }).toPass(SCROLL_RETRIES);
     const furthest = await leave();
@@ -385,44 +383,24 @@ for (const { title, length } of [
   });
 }
 
-test("keep tags and the percentage in view while reading", async ({ page }) => {
+test("show only how much is read while reading, and put what to do next at the end", async ({ page }) => {
   await openPost(page, "Full essay");
-  // The first screen only counts when a post is opened, not after starting over.
-  await openPostWhereLeft(page, "Full essay");
-  const footer = page.getByRole("contentinfo");
-  const tags = footer.getByRole("combobox", { name: "Tags" });
-  const percent = async () => Number.parseInt(await footer.getByText("% read").innerText());
-  await expect(footer).toBeInViewport({ ratio: 1 });
-  // The percentage may be from an earlier test, and shows before there's anything to scroll.
+  const end = page.getByRole("contentinfo");
+  const done = end.getByRole("button", { name: "Done: Full essay" });
   await expect(page.getByRole("article").first()).toContainText("Leaves gather");
-  await expect.poll(percent).toBeGreaterThan(0);
-  const atStart = await percent();
-  expect(atStart).toBeLessThan(100);
+  await waitUntilStill(page);
+  await expect(end).not.toBeInViewport();
+  await expect(readPercent(page)).toBeInViewport({ ratio: 1 });
+  await takeScreenshot(page, "reading");
 
   await page.mouse.move(400, 300);
-  await page.mouse.wheel(0, 400);
-  await expect.poll(percent).toBeGreaterThan(atStart);
-  await expect(footer).toBeInViewport({ ratio: 1 });
-  await expect(footer).not.toHaveAttribute("data-at-end");
-  await takeScreenshot(page, "reading");
-  await tags.fill("leaves");
-  await tags.press("Enter");
-  await expect(footer.getByText("leaves", { exact: true })).toBeVisible();
-  await takeScreenshot(page, "footer");
-
-  const done = page.getByRole("button", { name: "Done: Full essay" });
-  await tags.blur();
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  await expect(footer).toContainText("100% read");
-  const doneBox = (await done.boundingBox())!;
-  const footerBox = (await footer.boundingBox())!;
-  const gap = footerBox.y - (doneBox.y + doneBox.height);
-  expect(gap).toBeGreaterThanOrEqual(0);
-  expect(gap).toBeLessThan(40);
-  expect(footerBox.y + footerBox.height).toBeLessThan((await windowHeight(page)) - 50);
-  await expect(footer).toHaveAttribute("data-at-end");
+  await expect(async () => {
+    await page.mouse.wheel(0, 1500);
+    await expect(done).toBeInViewport({ ratio: 1, timeout: 200 });
+  }).toPass(SCROLL_RETRIES);
+  await expect(readPercent(page)).toHaveText("100% read");
+  await expect(end.getByRole("button", { name: "Add to list" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to posts" })).toBeInViewport();
-  await done.hover();
   await takeScreenshot(page, "end");
 });
 
@@ -430,13 +408,12 @@ for (const title of ["Paper", "Annotated paper"]) {
   test(`start "${title}" over`, async ({ page }) => {
     // A post that fits in the window only counts as read if it hasn't been started over since it was opened.
     await openPostWhereLeft(page, title);
-    const footer = page.getByRole("contentinfo");
     const reset = page.getByRole("button", { name: "Reset to 0% read" });
     await waitUntilStill(page);
     await expect(async () => {
       await page.mouse.wheel(0, 1500);
       await expect(reset).toBeInViewport({ timeout: 200 });
-      await expect(footer).toContainText("100% read", { timeout: 200 });
+      await expect(readPercent(page)).toHaveText("100% read", { timeout: 200 });
     }).toPass(SCROLL_RETRIES);
     await takeScreenshot(page, "reset");
 
@@ -445,7 +422,7 @@ for (const title of ["Paper", "Annotated paper"]) {
     await reset.click();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     await waitUntilStill(page);
-    await expect(footer.getByText("0% read", { exact: true })).toBeVisible();
+    await expect(readPercent(page)).toHaveText("0% read");
     await page.getByRole("link", { name: "Back to posts" }).click();
     const row = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: title, exact: true }) });
     await expect(row).toBeVisible();

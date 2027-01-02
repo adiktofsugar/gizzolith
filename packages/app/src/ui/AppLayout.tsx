@@ -2,6 +2,8 @@ import { FeedStore } from "@feed-reader/core";
 import { Anchor, Container, Group } from "@mantine/core";
 import { observer } from "mobx-react-lite";
 import { NavLink, Route, Routes } from "react-router";
+import { ListPage } from "../lists/ListPage.tsx";
+import { ListsPage } from "../lists/ListsPage.tsx";
 import { SearchButton } from "../search/SearchButton.tsx";
 import { StoragePage } from "../storage/StoragePage.tsx";
 import classes from "./AppLayout.module.css";
@@ -15,6 +17,7 @@ import { useService } from "./hooks.ts";
 
 const PAGES = [
   { address: "/", name: "Home" },
+  { address: "/lists", name: "Lists" },
   { address: "/history", name: "History" },
   { address: "/feeds", name: "Feeds" },
   { address: "/storage", name: "Storage" },
@@ -48,6 +51,8 @@ export function AppLayout() {
       <main>
         <Routes>
           <Route path="/" element={<HomePage />} />
+          <Route path="/lists" element={<ListsPage />} />
+          <Route path="/lists/:listId" element={<ListPage />} />
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/feeds" element={<FeedsPage />} />
           <Route path="/feeds/:feedId" element={<FeedPage />} />

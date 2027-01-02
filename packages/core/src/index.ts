@@ -1,7 +1,7 @@
 export { AddFeedStore } from "./AddFeedStore.ts";
 export { App } from "./App.ts";
 export { ArticleFetcher } from "./ArticleFetcher.ts";
-export { AsyncState } from "./AsyncState.ts";
+export { AsyncState, type Outcome } from "./AsyncState.ts";
 export {
   ContentCache,
   type ContentUsage,
@@ -27,11 +27,13 @@ export { HttpResponse, type HttpResponseDetails } from "./HttpResponse.ts";
 export {
   type Feed,
   Library,
+  type ListedPost,
   type Post,
   type PostDetails,
   type PostFilter,
   type PostTitle,
-  type TagCount,
+  type SavedList,
+  type SavedPlace,
 } from "./Library.ts";
 export { type DateRange, findTimeSpan, LAST_WEEK } from "./date-range.ts";
 export { layOutFrontPage, type StoryArea } from "./front-page-layout.ts";
@@ -41,15 +43,15 @@ export { PostOpeningStore } from "./PostOpeningStore.ts";
 export { type Priority, PRIORITIES, lowerPriority, raisePriority } from "./priority.ts";
 export { PrioritizingStore } from "./PrioritizingStore.ts";
 export { LibrarySnapshots } from "./LibrarySnapshots.ts";
+export { tidyListName } from "./list-name.ts";
 export { type ListPageScroll, ListPageScrollStore } from "./ListPageScrollStore.ts";
 export { describeError } from "./plain-text.ts";
 export { PlatformStore } from "./PlatformStore.ts";
 export { PostEditor } from "./PostEditor.ts";
 export { PostListStore, PostListStoreFactory } from "./PostListStore.ts";
+export { SavedListStore } from "./SavedListStore.ts";
 export { type SearchResult, SearchStore } from "./SearchStore.ts";
 export { SmallWebIndex } from "./SmallWebIndex.ts";
 export { SmallWebVectorFiles } from "./SmallWebVectorFiles.ts";
 export { SharedText } from "./SharedText.ts";
 export { StorageStore } from "./StorageStore.ts";
-export { TagStore } from "./TagStore.ts";
-export { normalizeTags } from "./tags.ts";

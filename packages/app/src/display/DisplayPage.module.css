@@ -13,29 +13,11 @@
   height: var(--display-header-height);
 }
 
-/* Sticky, so scrolling to the end leaves it in its own place beneath the Done button. */
-.footer {
-  position: sticky;
-  bottom: 0;
-  z-index: 100;
-  padding-block: var(--mantine-spacing-xs);
-  border-top: 1px solid var(--mantine-color-default-border);
-  background: var(--mantine-color-body);
-
-  /* Only colors and weight change here: a new height would move the end of the page, and so whether it's in view. */
-  &[data-at-end] {
-    border-top-color: transparent;
-  }
-
-  &:not([data-at-end]) .tags:not(:focus-within) {
-    border-color: transparent;
-  }
-}
-
 .skip {
-  position: absolute;
-  bottom: calc(100% + var(--mantine-spacing-sm));
+  position: fixed;
+  bottom: var(--mantine-spacing-md);
   inset-inline: 0;
+  z-index: 100;
   display: flex;
   justify-content: center;
   /* The text beside the button can still be tapped. */
@@ -45,31 +27,32 @@
     pointer-events: auto;
     box-shadow: var(--mantine-shadow-md);
   }
-}
 
-/* As wide as the text of a post. */
-.footerContent {
-  max-width: 42rem;
-  margin-inline: auto;
-}
-
-.tags {
-  max-height: 25dvh;
-  overflow-y: auto;
-}
-
-.percent {
-  flex: none;
-  color: var(--mantine-color-dimmed);
-  font-variant-numeric: tabular-nums;
-
-  [data-at-end] & {
-    color: var(--mantine-color-text);
-    font-weight: 600;
+  /* Too narrow to fit beside the percentage. */
+  @media (max-width: 36em) {
+    bottom: calc(var(--mantine-spacing-md) + 2.5rem);
   }
 }
 
-/* Lets the footer rise clear of the window's edge, where it would still look like a toolbar. */
+/* As wide as the text of a post. */
 .end {
-  height: 20dvh;
+  width: 100%;
+  max-width: 42rem;
+  margin-inline: auto;
+  /* Leaves room for the percentage below the last button. */
+  padding-block: var(--mantine-spacing-xl) 4rem;
+}
+
+.percent {
+  position: fixed;
+  right: var(--mantine-spacing-md);
+  bottom: var(--mantine-spacing-md);
+  z-index: 100;
+  padding: 0.125rem var(--mantine-spacing-xs);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-xl);
+  background: var(--mantine-color-body);
+  /* The text behind it can still be tapped. */
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
 }

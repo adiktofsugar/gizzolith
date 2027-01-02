@@ -45,3 +45,9 @@
 .details {
   margin-top: 2px;
 }
+
+.note {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

@@ -13,16 +13,16 @@ Stores also catch their own errors, so that components can react to them. Each o
 several can run at once:
 
 ```ts
-export class TagStore {
-  @observableRef accessor tags: TagCount[] = [];
+export class SavedListStore {
+  @observableRef accessor lists: SavedList[] = [];
   readonly asyncStates = { load: new AsyncState() };
 
   load(): Promise<Outcome<void>> {
-    return this.asyncStates.load.run(() => flowResult(this.fetchTags()));
+    return this.asyncStates.load.run(() => flowResult(this.fetchLists()));
   }
 
-  @flow private *fetchTags() {
-    this.tags = yield* mobxFlow(this.library.listTags());
+  @flow private *fetchLists() {
+    this.lists = yield* mobxFlow(this.library.listSavedLists());
   }
 }
 ```

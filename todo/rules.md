@@ -6,5 +6,5 @@ The main way I can imagine doing this is to search for posts with a certain crit
 
 ## Actions
 - mark done
-- add a tag
+- add to a list
 - prioritize?

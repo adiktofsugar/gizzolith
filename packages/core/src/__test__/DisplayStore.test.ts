@@ -25,7 +25,7 @@ const POST: PostDetails = {
   readPercent: null,
   lastPercent: null,
   content: null,
-  tags: [],
+  savedIn: [],
 };
 const PENDING: ContentState = { status: "pending", source: null, wordCount: null, problem: null };
 const READY: ContentState = { status: "ready", source: "site", wordCount: 5, problem: null };

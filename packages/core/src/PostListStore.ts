@@ -1,13 +1,13 @@
 import { inject, injectable } from "@needle-di/core";
 import { compareStructural, flow, flowResult, observable, observableRef } from "mobx";
 import { AsyncState, type Outcome } from "./AsyncState.ts";
-import { Library, type Post, type PostFilter } from "./Library.ts";
+import { Library, type ListedPost, type PostFilter } from "./Library.ts";
 import { mobxFlow } from "./mobx-flow.ts";
 
 const PAGE_SIZE = 100;
 
 export class PostListStore {
-  @observableRef accessor posts: Post[] = [];
+  @observableRef accessor posts: ListedPost[] = [];
   @observable accessor hasMore = false;
   @observable accessor isLoaded = false;
   readonly asyncStates = { show: new AsyncState(), showMore: new AsyncState() };

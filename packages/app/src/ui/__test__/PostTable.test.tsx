@@ -1,4 +1,4 @@
-import { ContentQueue, FeedStore, type Library, ListPageScrollStore, type Post, PostEditor, PostListStore, PostListStoreFactory } from "@feed-reader/core";
+import { ContentQueue, FeedStore, type Library, type ListedPost, ListPageScrollStore, type Post, PostEditor, type PostFilter, PostListStore, PostListStoreFactory } from "@feed-reader/core";
 import type { Token } from "@needle-di/core";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MockServiceProvider } from "../../../test-support/MockServiceProvider.tsx";
 import { PostTable } from "../PostTable.tsx";
 
-const POST: Post = {
+const POST: ListedPost = {
   id: 1,
   feedId: 7,
   feedTitle: "Alpha",
@@ -19,12 +19,14 @@ const POST: Post = {
   doneAt: null,
   readPercent: null,
   content: { status: "ready", source: "feed", wordCount: 1, problem: null },
+  listNote: null,
 };
 
 describe("PostTable", () => {
   const listPosts = vi.fn();
   const setPriority = vi.fn();
   const clearPriorities = vi.fn();
+  const removeFromList = vi.fn();
   const markDone = vi.fn();
   const markNotDone = vi.fn();
   const moveToFront = vi.fn();
@@ -37,17 +39,17 @@ describe("PostTable", () => {
     clearPriorities.mockReset();
   });
 
-  function renderTable(showFeed = true): void {
+  function renderTable(showFeed = true, filter: PostFilter = { feedId: 7 }): void {
     const services = new Map<Token<unknown>, unknown>([
       [FeedStore, { revision: 0 }],
       [ContentQueue, { stateOf: (post: Post) => post.content ?? { status: "downloading" }, moveToFront, retry }],
-      [PostEditor, { setPriority, clearPriorities, markDone, markNotDone }],
+      [PostEditor, { setPriority, clearPriorities, removeFromList, markDone, markNotDone }],
       [ListPageScrollStore, new ListPageScrollStore()],
       [PostListStoreFactory, { create: () => new PostListStore(library) }],
     ]);
     render(
       <MockServiceProvider services={services}>
-        <PostTable filter={{ feedId: 7 }} showFeed={showFeed} emptyMessage="Nothing here" />
+        <PostTable filter={filter} showFeed={showFeed} emptyMessage="Nothing here" />
       </MockServiceProvider>,
     );
   }
@@ -137,6 +139,14 @@ describe("PostTable", () => {
     expect(markDone).toHaveBeenCalledExactlyOnceWith(1);
     await user.click(screen.getByRole("button", { name: "Not done: Finished" }));
     expect(markNotDone).toHaveBeenCalledExactlyOnceWith(2);
+  });
+
+  it("shows a saved list's notes, and takes posts out of it", async () => {
+    listPosts.mockResolvedValue([{ ...POST, listNote: "Read twice" }]);
+    renderTable(true, { listId: 3 });
+    expect(await screen.findByText("Read twice")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Remove from list: Hello" }));
+    expect(removeFromList).toHaveBeenCalledExactlyOnceWith(1, 3);
   });
 
   it("says so when there are no posts", async () => {

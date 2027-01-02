@@ -121,24 +121,35 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await takeScreenshot(page, "history");
   });
 
-  await test.step("tag a post while reading, then find it in the history with how much was read", async () => {
+  await test.step("save a post to a new list, then find it there with how much was read", async () => {
     await page.getByRole("main").getByRole("link", { name: openedTitle, exact: true }).click();
     const title = await heading(page).first().innerText();
-    await page.getByRole("combobox", { name: "Tags" }).fill("Yard Work");
-    await press(page, "Enter");
-    await expect(page.getByText("yard work", { exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
     await expect(page.getByRole("img", { name: "Page 1", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Add to list" }).click();
+    await page.getByRole("combobox", { name: "List" }).fill("Yard work");
+    await page.getByRole("option", { name: 'Create "Yard work"' }).click();
+    await page.getByRole("textbox", { name: "Note" }).fill("For the fall");
+    await takeScreenshot(page, "add-to-list");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const places = page.getByRole("list", { name: "Saved in" });
+    await expect(places).toContainText("For the fall");
+    await expect(page.getByRole("button", { name: "Add to list" })).toBeVisible();
     await waitUntilStill(page);
     await takeScreenshot(page, "display");
 
     // Leaving this way saves how much was read, whereas loading another address could come before it's saved.
     await page.getByRole("link", { name: "Back to posts" }).click();
+    await page.getByRole("link", { name: "Lists", exact: true }).click();
+    await expect(page.getByRole("link", { name: "Favorites", exact: true })).toBeVisible();
+    await takeScreenshot(page, "lists");
+    await page.getByRole("link", { name: "Yard work", exact: true }).click();
     const titleLink = page.getByRole("link", { name: title, exact: true });
-    const tagged = page.getByRole("main").getByRole("listitem").filter({ has: titleLink });
-    await expect(tagged).toContainText("100% read");
+    const saved = page.getByRole("main").getByRole("listitem").filter({ has: titleLink });
+    await expect(saved).toContainText("100% read");
+    await expect(saved).toContainText("For the fall");
+    await takeScreenshot(page, "list");
     await titleLink.click();
-    await expect(page.getByText("yard work", { exact: true })).toBeVisible();
+    await expect(places).toContainText("Yard work");
   });
 
   await test.step("finish the post, which returns home without it", async () => {

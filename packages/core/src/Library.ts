@@ -5,7 +5,18 @@ import { LibraryDatabase } from "./Database.ts";
 import type { ContentKey } from "./ContentFiles.ts";
 import type { ParsedFeed, ParsedPost } from "./FeedParser.ts";
 import type { Priority } from "./priority.ts";
-import { event, feed, inboxState, post, postContent, postDone, postPriority, postProgress, postTag } from "./library-schema.ts";
+import {
+  event,
+  feed,
+  inboxState,
+  post,
+  postContent,
+  postDone,
+  postPriority,
+  postProgress,
+  savedList,
+  savedPost,
+} from "./library-schema.ts";
 import type { FeedSubscription } from "./opml.ts";
 import type { ContentSource, ContentStatus, SavedContent } from "./post-content.ts";
 
@@ -81,9 +92,22 @@ export interface ReadingProgress {
   lastPercent: number;
 }
 
-export interface TagCount {
+export interface SavedList {
+  id: number;
   name: string;
   postCount: number;
+}
+
+/** A list that a post was saved to. */
+export interface SavedPlace {
+  listId: number;
+  listName: string;
+  note: string | null;
+}
+
+export interface ListedPost extends Post {
+  /** From when it was saved to the list being filtered by. Null without such a filter. */
+  listNote: string | null;
 }
 
 /** A post along with what identifies its body in the cache. */
@@ -92,14 +116,15 @@ export interface PostDetails extends Post {
   lastPercent: number | null;
   guid: string;
   feedUrl: string;
-  tags: string[];
+  savedIn: SavedPlace[];
 }
 
 export interface PostFilter {
   text?: string;
   feedId?: number;
   priority?: Priority;
-  tag?: string;
+  /** Lists what was saved to a list instead: latest first, including posts of removed feeds. */
+  listId?: number;
   prioritized?: boolean;
   unprioritized?: boolean;
   /** Matches by when a post was prioritized, rather than when it was published. */
@@ -169,8 +194,17 @@ function containsWord(word: string): SQL {
   return sql`${searchedText} like ${`%${escaped}%`} escape '\\'`;
 }
 
-function hasTag(name: string): SQL {
-  return sql`exists (select 1 from ${postTag} where ${postTag.postId} = ${post.id} and ${postTag.name} = ${name})`;
+/** Chosen posts stay listed after their feed is removed. */
+function isListed({ opened, listId }: PostFilter): SQL | undefined {
+  if (opened) return isNotNull(lastOpenedAt);
+  if (listId !== undefined) return isNotNull(savedPost.postId);
+  return isNull(feed.removedAt);
+}
+
+function sortDate({ opened, listId }: PostFilter) {
+  if (opened) return lastOpenedAt;
+  if (listId !== undefined) return savedPost.savedAt;
+  return post.sortAt;
 }
 
 function hasContentStatus(status: ContentStatus): SQL {
@@ -178,15 +212,14 @@ function hasContentStatus(status: ContentStatus): SQL {
 }
 
 function matchesFilter(filter: PostFilter): SQL | undefined {
-  const { text = "", feedId, priority, tag, prioritized, unprioritized, prioritizedSince, prioritizedBefore } = filter;
-  const { since, before, unfinished, contentStatus, opened } = filter;
+  const { text = "", feedId, priority, prioritized, unprioritized, prioritizedSince, prioritizedBefore } = filter;
+  const { since, before, unfinished, contentStatus } = filter;
   const words = text.split(/\s+/).filter(Boolean);
   // `and` leaves out conditions that are undefined.
   return and(
-    opened ? isNotNull(lastOpenedAt) : isNull(feed.removedAt),
+    isListed(filter),
     feedId === undefined ? undefined : eq(post.feedId, feedId),
     priority && eq(postPriority.priority, priority),
-    tag === undefined ? undefined : hasTag(tag),
     prioritized ? isNotNull(postPriority.postId) : undefined,
     unprioritized ? isNull(postPriority.postId) : undefined,
     prioritizedSince === undefined ? undefined : gte(postPriority.prioritizedAt, prioritizedSince),
@@ -264,8 +297,8 @@ export class Library {
     await this.updateFeed(feedId, { lastError: message });
   }
 
-  async listPosts(filter: PostFilter, limit: number): Promise<Post[]> {
-    const newestFirst = desc(filter.opened ? lastOpenedAt : post.sortAt);
+  async listPosts(filter: PostFilter, limit: number): Promise<ListedPost[]> {
+    const newestFirst = desc(sortDate(filter));
     return this.selectPosts(filter).orderBy(newestFirst, desc(post.id)).limit(limit);
   }
 
@@ -296,12 +329,13 @@ export class Library {
       .where(and(eq(post.id, postId), eq(post.feedId, feedId)))
       .get();
     if (!found) return null;
-    const tags = await this.database.orm
-      .select({ name: postTag.name })
-      .from(postTag)
-      .where(eq(postTag.postId, postId))
-      .orderBy(postTag.name);
-    return { ...found, tags: tags.map((tag) => tag.name) };
+    const savedIn = await this.database.orm
+      .select({ listId: savedList.id, listName: savedList.name, note: savedPost.note })
+      .from(savedPost)
+      .innerJoin(savedList, eq(savedList.id, savedPost.listId))
+      .where(eq(savedPost.postId, postId))
+      .orderBy(savedPost.savedAt, savedList.id);
+    return { ...found, savedIn };
   }
 
   async listContentKeys(postIds: number[]): Promise<PostContentKey[]> {
@@ -451,22 +485,43 @@ export class Library {
     await this.database.orm.delete(inboxState);
   }
 
-  /** Lists every tag in use, alphabetically. */
-  async listTags(): Promise<TagCount[]> {
+  async listSavedLists(): Promise<SavedList[]> {
     return this.database.orm
-      .select({ name: postTag.name, postCount: count() })
-      .from(postTag)
-      .innerJoin(post, eq(post.id, postTag.postId))
-      .innerJoin(feed, eq(feed.id, post.feedId))
-      .where(isNull(feed.removedAt))
-      .groupBy(postTag.name)
-      .orderBy(postTag.name);
+      .select({ id: savedList.id, name: savedList.name, postCount: count(savedPost.postId) })
+      .from(savedList)
+      .leftJoin(savedPost, eq(savedPost.listId, savedList.id))
+      .groupBy(savedList.id)
+      .orderBy(sql`${savedList.name} collate nocase`);
   }
 
-  async setTags(postId: number, names: string[]): Promise<void> {
-    const removeOld = this.database.orm.delete(postTag).where(eq(postTag.postId, postId));
-    const addNew = names.map((name) => this.database.orm.insert(postTag).values({ postId, name }));
-    await this.database.orm.batch([removeOld, ...addNew]);
+  async createList(name: string): Promise<void> {
+    await this.database.orm.insert(savedList).values({ name });
+  }
+
+  async renameList(listId: number, name: string): Promise<void> {
+    await this.database.orm.update(savedList).set({ name }).where(eq(savedList.id, listId));
+  }
+
+  async deleteList(listId: number): Promise<void> {
+    const removePosts = this.database.orm.delete(savedPost).where(eq(savedPost.listId, listId));
+    const removeList = this.database.orm.delete(savedList).where(eq(savedList.id, listId));
+    await this.database.orm.batch([removePosts, removeList]);
+  }
+
+  /** Creates the list if there's none with that name. Saving again replaces the note. */
+  async saveToList(postId: number, listName: string, note: string | null): Promise<void> {
+    const ensureList = this.database.orm.insert(savedList).values({ name: listName }).onConflictDoNothing();
+    const listId = sql`(select ${savedList.id} from ${savedList} where ${savedList.name} = ${listName})`;
+    const savePost = this.database.orm
+      .insert(savedPost)
+      .values({ listId, postId, note, savedAt: this.clock.now() })
+      // savedAt keeps its first value, so editing a note doesn't move the post.
+      .onConflictDoUpdate({ target: [savedPost.listId, savedPost.postId], set: { note } });
+    await this.database.orm.batch([ensureList, savePost]);
+  }
+
+  async removeFromList(postId: number, listId: number): Promise<void> {
+    await this.database.orm.delete(savedPost).where(and(eq(savedPost.postId, postId), eq(savedPost.listId, listId)));
   }
 
   async resetReadPercent(postId: number): Promise<void> {
@@ -493,14 +548,17 @@ export class Library {
   }
 
   private selectPosts(filter: PostFilter) {
+    const { listId } = filter;
+    const isInList = listId === undefined ? sql`false` : eq(savedPost.listId, listId);
     return this.database.orm
-      .select(postColumns)
+      .select({ ...postColumns, listNote: savedPost.note })
       .from(post)
       .innerJoin(feed, eq(feed.id, post.feedId))
       .leftJoin(postPriority, eq(postPriority.postId, post.id))
       .leftJoin(postDone, eq(postDone.postId, post.id))
       .leftJoin(postProgress, eq(postProgress.postId, post.id))
       .leftJoin(postContent, eq(postContent.postId, post.id))
+      .leftJoin(savedPost, and(eq(savedPost.postId, post.id), isInList))
       .where(matchesFilter(filter));
   }
 

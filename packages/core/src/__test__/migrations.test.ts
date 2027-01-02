@@ -11,7 +11,7 @@ const LAST_VERSION_WITH_RESETS = 7;
 const LAST_VERSION_WITHOUT_IMAGES = 8;
 const LAST_VERSION_WITHOUT_PLACES = 9;
 
-it("turns each level of a post's category into a tag, keeping its priority", async () => {
+it("keeps priorities from when posts also had a category", async () => {
   const library = new InMemoryDatabase();
   const cache = new InMemoryDatabase();
   const oldMigrations = LIBRARY_MIGRATIONS.slice(0, LAST_VERSION_WITH_CATEGORIES);
@@ -26,8 +26,6 @@ it("turns each level of a post's category into a tag, keeping its priority", asy
   ]);
 
   await new Migrator(library, cache, new FakeSnapshots()).migrate();
-  const tags = await library.query({ sql: "SELECT post_id, name FROM post_tag ORDER BY post_id, name" });
-  expect(tags).toEqual([[1, "learn"], [2, "keep up"], [2, "tech"]]);
   const priorities = await library.query({ sql: "SELECT post_id, priority, prioritized_at FROM post_priority ORDER BY post_id" });
   expect(priorities).toEqual([[1, "high", 5], [2, "low", 6]]);
 });

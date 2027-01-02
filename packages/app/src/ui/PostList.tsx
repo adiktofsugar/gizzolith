@@ -1,8 +1,8 @@
 import {
   ContentQueue,
   FeedStore,
+  type ListedPost,
   ListPageScrollStore,
-  type Post,
   type PostFilter,
   PostListStoreFactory,
 } from "@feed-reader/core";
@@ -18,7 +18,7 @@ interface PostListProps {
   filter: PostFilter;
   emptyMessage: string;
   /** Only called when there are posts. */
-  children: (posts: Post[]) => ReactNode;
+  children: (posts: ListedPost[]) => ReactNode;
 }
 
 /** Loads posts a page at a time, and leaves how they look to its caller. */

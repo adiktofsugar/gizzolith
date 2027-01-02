@@ -2,7 +2,7 @@ import { inject, injectable } from "@needle-di/core";
 import { FeedStore } from "./FeedStore.ts";
 import type { Priority } from "./priority.ts";
 import { Library, type ReadingProgress } from "./Library.ts";
-import { normalizeTags } from "./tags.ts";
+import { tidyListName } from "./list-name.ts";
 
 /** Changes what's known about a post besides what its feed says, and has lists reload to match. */
 @injectable()
@@ -12,8 +12,16 @@ export class PostEditor {
     private readonly feeds = inject(FeedStore),
   ) {}
 
-  async setTags(postId: number, typedTags: string[]): Promise<void> {
-    await this.library.setTags(postId, normalizeTags(typedTags));
+  /** Creates the list if there's none with that name. If the post is in it already, this only changes its note. */
+  async saveToList(postId: number, listName: string, typedNote: string): Promise<void> {
+    const name = tidyListName(listName);
+    const note = typedNote.trim() || null;
+    await this.library.saveToList(postId, name, note);
+    this.feeds.reportPostsChanged();
+  }
+
+  async removeFromList(postId: number, listId: number): Promise<void> {
+    await this.library.removeFromList(postId, listId);
     this.feeds.reportPostsChanged();
   }
 

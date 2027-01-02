@@ -7,7 +7,7 @@
 .toolbar {
   position: sticky;
   top: calc(var(--display-header-height) + var(--mantine-spacing-xs));
-  /* Above the page's footer, which the settings can reach down to. */
+  /* Above the button that skips to the furthest read, which the settings can reach down to. */
   z-index: 101;
   align-self: flex-end;
 }

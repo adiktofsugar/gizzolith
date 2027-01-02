@@ -4,15 +4,15 @@ import { FakeContentFiles } from "../../test-support/FakeContentFiles.ts";
 import { MigratedDatabases } from "../../test-support/MigratedDatabases.ts";
 import { sampleFeed, samplePost } from "../../test-support/sample-feeds.ts";
 import { ContentCache } from "../ContentCache.ts";
-import { Library, type Post } from "../Library.ts";
+import { Library, type ListedPost } from "../Library.ts";
 import { PostOpeningStore } from "../PostOpeningStore.ts";
 
 const FEED_URL = "https://a.example/feed";
 
 let contents: ContentCache;
 let store: PostOpeningStore;
-let first: Post;
-let second: Post;
+let first: ListedPost;
+let second: ListedPost;
 
 beforeEach(async () => {
   const databases = await MigratedDatabases.create();
@@ -24,8 +24,8 @@ beforeEach(async () => {
   const feed = await library.subscribe({ url: FEED_URL, title: "Alpha", siteUrl: null });
   const posts = [samplePost("First"), samplePost("Second")];
   await library.saveFetchedFeed(feed.id, sampleFeed("Alpha", posts), { etag: null, lastModified: null });
-  [first] = (await library.listPosts({ text: "First" }, 1)) as [Post];
-  [second] = (await library.listPosts({ text: "Second" }, 1)) as [Post];
+  [first] = (await library.listPosts({ text: "First" }, 1)) as [ListedPost];
+  [second] = (await library.listPosts({ text: "Second" }, 1)) as [ListedPost];
 });
 
 it("has the opening of each post with text", async () => {
