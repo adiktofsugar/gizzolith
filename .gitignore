@@ -6,3 +6,4 @@ test-results/
 playwright-report/
 *.tsbuildinfo
 packages/reader-engine/build/
+packages/pdf-references/vendor/

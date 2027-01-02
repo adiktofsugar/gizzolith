@@ -30,7 +30,7 @@ Android builds use your current Java. They've only been verified with Java 21.
 | `pnpm bump:patch` | Raises the app's version and commits it, as do `pnpm bump:minor` and `pnpm bump:major` |
 | `pnpm release` | [Releases](docs/packaging.md#releasing) the app's current version |
 | `pnpm update:small-web` | Updates the app's copy of [Kagi's Small Web list](docs/small-web.md) |
-| `pnpm check` | Checks types |
+| `pnpm check` | Checks types and GitHub workflows |
 | `pnpm test` | Runs the unit tests, including Rust's |
 | `pnpm test:e2e` | Builds the app for Windows, then starts and tests it from WSL |
 | `pnpm test:e2e:android` | Does the same on an emulator that's already running |

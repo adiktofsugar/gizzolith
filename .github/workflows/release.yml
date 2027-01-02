@@ -20,17 +20,26 @@ jobs:
   # The pages are the same on every system, but building them needs Emscripten and a Unix shell.
   frontend:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.app.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
 
+      - name: Read the app's version
+        id: app
+        run: |
+          version="$(jq -r .version packages/app/src-tauri/tauri.conf.json)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Check that the tag matches the app's version
         if: github.ref_type == 'tag'
+        env:
+          APP_VERSION: ${{ steps.app.outputs.version }}
         run: |
-          app_version="$(jq -r .version packages/app/src-tauri/tauri.conf.json)"
-          if [ "$GITHUB_REF_NAME" != "v$app_version" ]; then
-            echo "::error::The tag is $GITHUB_REF_NAME, but tauri.conf.json has version $app_version"
+          if [ "$GITHUB_REF_NAME" != "v$APP_VERSION" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but tauri.conf.json has version $APP_VERSION"
             exit 1
           fi
 
@@ -89,19 +98,18 @@ jobs:
 
       - run: pnpm package:windows --config "$SKIP_FRONTEND"
 
-      # Without the version, so that links to the latest release's files keep working.
       - name: Name the installer
-        run: mv packages/app/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe Gizzolith-windows-setup.exe
+        run: mv packages/app/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe Gizzolith-${{ needs.frontend.outputs.version }}-windows-setup.exe
 
       - uses: actions/upload-artifact@v7
         with:
           name: release-windows
-          path: Gizzolith-windows-setup.exe
+          path: Gizzolith-${{ needs.frontend.outputs.version }}-windows-setup.exe
           if-no-files-found: error
 
   # An installer made from mismatched NSIS parts reports success and does nothing.
   test-windows-installer:
-    needs: windows
+    needs: [frontend, windows]
     runs-on: windows-latest
     steps:
       - uses: actions/download-artifact@v8
@@ -110,7 +118,7 @@ jobs:
 
       - name: Install the app and start it
         run: |
-          $installer = Start-Process ./Gizzolith-windows-setup.exe -ArgumentList "/S" -Wait -PassThru
+          $installer = Start-Process ./Gizzolith-${{ needs.frontend.outputs.version }}-windows-setup.exe -ArgumentList "/S" -Wait -PassThru
           if ($installer.ExitCode -ne 0) { throw "The installer failed with exit code $($installer.ExitCode)" }
           $app = Start-Process "$env:LOCALAPPDATA/Gizzolith/gizzolith.exe" -PassThru
           $exited = $app.WaitForExit(15000)
@@ -171,12 +179,12 @@ jobs:
 
       # An unsigned APK has another name, so this fails instead of releasing one.
       - name: Name the APK
-        run: mv packages/app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk Gizzolith-android.apk
+        run: mv packages/app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk Gizzolith-${{ needs.frontend.outputs.version }}-android.apk
 
       - uses: actions/upload-artifact@v7
         with:
           name: release-android
-          path: Gizzolith-android.apk
+          path: Gizzolith-${{ needs.frontend.outputs.version }}-android.apk
           if-no-files-found: error
 
   release:
