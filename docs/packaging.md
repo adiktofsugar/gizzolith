@@ -13,14 +13,10 @@
 `.github/workflows/release.yml` builds the Windows and Android apps, and puts them in a GitHub release. It needs the
 secrets described in [Signing the Android app](#signing-the-android-app).
 
-1. Change `version` in `packages/app/src-tauri/tauri.conf.json`, and commit it. Android's version code is made from it, so
-   it always has to go up.
-2. Tag that commit with the same version, and push both:
-
-   ```sh
-   git tag v0.2.0
-   git push origin main v0.2.0
-   ```
+1. Run `pnpm bump:patch`, `pnpm bump:minor` or `pnpm bump:major`. It changes `version` in
+   `packages/app/src-tauri/tauri.conf.json`, and commits that. Android's version code is made from it, so it always has to go up.
+2. Push the commit, then run `pnpm release`. It tags the last commit with the version, and pushes the tag, which starts
+   the workflow. If the tag is already here but not on GitHub, it only pushes it. If it's on GitHub, it fails.
 
 To only try the build, run the workflow by hand with `gh workflow run release.yml`. The apps are then in the run's
 artifacts.

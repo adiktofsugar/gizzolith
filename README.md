@@ -27,6 +27,8 @@ Android builds use your current Java. They've only been verified with Java 21.
 | `pnpm dev:android` | The same, on a connected device or an emulator |
 | `pnpm build` | Builds the app for this system, without an installer, as `packages/app/src-tauri/target/release/gizzolith` |
 | `pnpm clean` | Deletes what's been built, but not `node_modules`. Use it after moving the folder, since some builds remember where they were |
+| `pnpm bump:patch` | Raises the app's version and commits it, as do `pnpm bump:minor` and `pnpm bump:major` |
+| `pnpm release` | [Releases](docs/packaging.md#releasing) the app's current version |
 | `pnpm update:small-web` | Updates the app's copy of [Kagi's Small Web list](docs/small-web.md) |
 | `pnpm check` | Checks types |
 | `pnpm test` | Runs the unit tests, including Rust's |
