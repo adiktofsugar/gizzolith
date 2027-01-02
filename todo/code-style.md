@@ -1,4 +1,9 @@
-# Packages
+# Code style TODOs
+
+- unit tests should use real classes, not `{ whatever } as unknown as Thing`. It should just be `new Thing({ ... })` and the `Thing` class can take in something else that's mocked, etc etc.
+- use tanstack router for type safety (unless we can't get around running an extra process)
+
+## Packages
 
 `app` is the Tauri app, and it also holds the whole user interface. It should be a thin layer that connects the other packages to Tauri.
 
