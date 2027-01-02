@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { addFeed } from "./add-feed.ts";
 import { test } from "./app-test.ts";
 import { FIXTURE_ORIGIN } from "./fixture-sites.ts";
+import { goToPage } from "./go-to-page.ts";
 import { takeScreenshot } from "./screenshots.ts";
 
 function postTitles(page: Page) {
@@ -9,7 +10,7 @@ function postTitles(page: Page) {
 }
 
 async function openFeed(page: Page, name: string): Promise<void> {
-  await page.getByRole("link", { name: "Feeds", exact: true }).click();
+  await goToPage(page, "Feeds");
   await page.getByRole("main").getByRole("link", { name, exact: true }).click();
 }
 
@@ -101,7 +102,7 @@ test("add feeds, refresh, open, and manage a feed", async ({ page, expectToOpenL
   });
 
   await test.step("see how much space saved content takes", async () => {
-    await page.getByRole("link", { name: "Storage" }).click();
+    await goToPage(page, "Storage");
     await expect(page.getByRole("region", { name: "Feed content" })).toContainText(/[1-9]\d* files?/);
     await takeScreenshot(page, "storage");
   });
@@ -118,7 +119,7 @@ test("add feeds, refresh, open, and manage a feed", async ({ page, expectToOpenL
   });
 
   await test.step("delete feed content, then refresh to get back what feeds still have", async () => {
-    await page.getByRole("link", { name: "Storage" }).click();
+    await goToPage(page, "Storage");
     await page.getByRole("button", { name: "Delete feed content" }).click();
     await page.getByRole("button", { name: "Delete permanently" }).click();
     const feedContent = page.getByRole("region", { name: "Feed content" });

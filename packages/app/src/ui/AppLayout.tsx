@@ -1,5 +1,6 @@
 import { FeedStore } from "@feed-reader/core";
-import { Anchor, Container, Group } from "@mantine/core";
+import { Anchor, Burger, Container, Drawer, Group, NavLink as DrawerLink } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
 import { observer } from "mobx-react-lite";
 import { NavLink, Route, Routes } from "react-router";
 import { ListPage } from "../lists/ListPage.tsx";
@@ -31,17 +32,57 @@ const RefreshError = observer(function RefreshError() {
   return <ErrorAlert title="Couldn't check for new posts" error={refresh.error} onClose={() => refresh.clearError()} />;
 });
 
+function PageLinks() {
+  return PAGES.map(({ address, name }) => (
+    <Anchor key={address} component={NavLink} to={address} className={classes.navLink} fw={600}>
+      {name}
+    </Anchor>
+  ));
+}
+
+function PageDrawer() {
+  const [isOpen, drawer] = useDisclosure(false);
+  return (
+    <>
+      <Burger opened={isOpen} size="sm" aria-label="Pages" aria-haspopup="dialog" onClick={drawer.open} />
+      <Drawer
+        opened={isOpen}
+        onClose={drawer.close}
+        position="left"
+        size="min(18rem, 80vw)"
+        title="Pages"
+        closeButtonProps={{ "aria-label": "Close pages" }}
+      >
+        <nav>
+          {PAGES.map(({ address, name }) => (
+            <DrawerLink
+              key={address}
+              component={NavLink}
+              to={address}
+              label={name}
+              classNames={{ label: classes.drawerLabel }}
+              py="sm"
+              onClick={drawer.close}
+            />
+          ))}
+        </nav>
+      </Drawer>
+    </>
+  );
+}
+
 export function AppLayout() {
   return (
     <Container size="md" py="md">
       <Group component="header" justify="space-between" align="flex-start" mb="md">
-        <Group component="nav" mih={BUTTON_HEIGHT}>
-          {PAGES.map(({ address, name }) => (
-            <Anchor key={address} component={NavLink} to={address} className={classes.navLink} fw={600}>
-              {name}
-            </Anchor>
-          ))}
-        </Group>
+        <nav>
+          <Group mih={BUTTON_HEIGHT} visibleFrom="sm">
+            <PageLinks />
+          </Group>
+          <Group mih={BUTTON_HEIGHT} hiddenFrom="sm">
+            <PageDrawer />
+          </Group>
+        </nav>
         <Group gap="xs" align="flex-start" wrap="nowrap">
           <SearchButton />
           <RefreshStatus />

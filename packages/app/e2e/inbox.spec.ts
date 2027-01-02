@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { addFeed } from "./add-feed.ts";
 import { test } from "./app-test.ts";
 import { FIXTURE_ORIGIN } from "./fixture-sites.ts";
+import { goToPage } from "./go-to-page.ts";
 import { takeScreenshot } from "./screenshots.ts";
 import { waitUntilStill } from "./wait-until-still.ts";
 
@@ -94,7 +95,7 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
   });
 
   await test.step("see why a post failed, and try again from the list", async () => {
-    await page.getByRole("link", { name: "Feeds", exact: true }).click();
+    await goToPage(page, "Feeds");
     await page.getByRole("link", { name: "Essays", exact: true }).click();
     const row = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Unreliable", exact: true }) });
     await expect(row).toContainText("Failed");
@@ -104,18 +105,18 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await page.keyboard.press("Escape");
     await row.getByRole("button", { name: "Try again: Unreliable" }).click();
     await expect(row.getByText(WORD_COUNT)).toBeVisible();
-    await page.getByRole("link", { name: "Home" }).click();
+    await goToPage(page, "Home");
     await expect(page.getByText("1 post waiting")).toBeVisible();
     await expect(low.getByRole("link", { name: firstTitle, exact: true })).toBeVisible();
     await takeScreenshot(page, "one-to-prioritize", { fullPage: true });
-    await page.getByRole("link", { name: "Feeds", exact: true }).click();
+    await goToPage(page, "Feeds");
     await page.getByRole("link", { name: "Essays", exact: true }).click();
     await page.getByRole("button", { name: "Done: Unreliable" }).click();
     await page.getByRole("button", { name: "Not done: Unreliable" }).waitFor();
   });
 
   await test.step("find the opened post in the history", async () => {
-    await page.getByRole("link", { name: "History" }).click();
+    await goToPage(page, "History");
     const latest = page.getByRole("main").getByRole("listitem").first();
     await expect(latest).toContainText("Opened");
     await takeScreenshot(page, "history");
@@ -139,7 +140,7 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
 
     // Leaving this way saves how much was read, whereas loading another address could come before it's saved.
     await page.getByRole("link", { name: "Back to posts" }).click();
-    await page.getByRole("link", { name: "Lists", exact: true }).click();
+    await goToPage(page, "Lists");
     await expect(page.getByRole("link", { name: "Favorites", exact: true })).toBeVisible();
     await takeScreenshot(page, "lists");
     await page.getByRole("link", { name: "Yard work", exact: true }).click();
@@ -164,9 +165,9 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
   });
 
   await test.step("bring a finished post back from the history", async () => {
-    await page.getByRole("link", { name: "History" }).click();
+    await goToPage(page, "History");
     await page.getByRole("button", { name: /^Not done/ }).first().click();
-    await page.getByRole("link", { name: "Home" }).click();
+    await goToPage(page, "Home");
     await expect(mediocre).toHaveCount(ESSAY_COUNT - 2);
   });
 
@@ -180,7 +181,7 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
   });
 
   await test.step("select the rest in storage and clear their priority", async () => {
-    await page.getByRole("link", { name: "Storage" }).click();
+    await goToPage(page, "Storage");
     const listed = page.getByRole("list", { name: "Prioritized posts" }).getByRole("listitem");
     await expect(listed).toHaveCount(ESSAY_COUNT - 1);
     await listed.first().click();
@@ -194,18 +195,18 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await page.getByRole("checkbox", { name: "Select all" }).click();
     await page.getByRole("button", { name: `Clear priority of ${ESSAY_COUNT - 1} posts` }).click();
     await expect(page.getByText("You didn't prioritize any posts on these dates.")).toBeVisible();
-    await page.getByRole("link", { name: "Home" }).click();
+    await goToPage(page, "Home");
     await expect(page.getByText(`${ESSAY_COUNT - 1} posts waiting`)).toBeVisible();
   });
 
   await test.step("be asked prominently again after clearing when posts were last prioritized", async () => {
-    await page.getByRole("link", { name: "Storage" }).click();
+    await goToPage(page, "Storage");
     const lastPrioritized = page.getByRole("region", { name: "Last prioritized" });
     await expect(lastPrioritized).toContainText("Today at");
     await takeScreenshot(page, "last-prioritized", { fullPage: true });
     await page.getByRole("button", { name: "Clear last prioritized" }).click();
     await expect(lastPrioritized).toContainText("Never");
-    await page.getByRole("link", { name: "Home" }).click();
+    await goToPage(page, "Home");
     await expect(page.getByRole("button", { name: `Prioritize ${ESSAY_COUNT - 1} new posts` })).toBeVisible();
   });
 
@@ -252,8 +253,8 @@ test("empty the inbox by keyboard, then browse and reprioritize", async ({ page,
     await page.getByRole("link", { name: "Back to posts" }).click();
     await expectSamePlace();
 
-    await page.getByRole("link", { name: "Feeds", exact: true }).click();
-    await page.getByRole("link", { name: "Home" }).click();
+    await goToPage(page, "Feeds");
+    await goToPage(page, "Home");
     await expectSamePlace();
   });
 });
