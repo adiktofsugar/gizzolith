@@ -104,7 +104,7 @@ describe("Library", () => {
   it("filters by priority", async () => {
     await library.setPriority(await findPostId("Fresh news"), "high");
     await library.setPriority(await findPostId("Old news"), "low");
-    expect(await titles({ priority: "high" })).toEqual(["Fresh news"]);
+    expect(await titles({ priorities: ["high"] })).toEqual(["Fresh news"]);
     expect(await titles({ prioritized: true })).toEqual(["Fresh news", "Old news"]);
     expect(await titles({ unprioritized: true })).toEqual(["100% real"]);
   });
@@ -158,6 +158,24 @@ describe("Library", () => {
     expect((await library.findPost(beta.id, realId))?.savedIn).toMatchObject([{ listName: "Other" }]);
   });
 
+  it("narrows posts down to a list, in their usual order and without removed feeds", async () => {
+    await library.saveToList(await findPostId("Fresh news"), "Favorites", null);
+    await library.saveToList(await findPostId("100% real"), "Favorites", null);
+    await library.saveToList(await findPostId("Old news"), "Other", null);
+    const savedTo = await findListId("Favorites");
+    expect(await titles({ savedTo })).toEqual(["Fresh news", "100% real"]);
+    expect(await titles({ savedTo, feedId: alpha.id })).toEqual(["Fresh news"]);
+    await library.removeFeed(beta.id);
+    expect(await titles({ savedTo })).toEqual(["Fresh news"]);
+  });
+
+  it("filters by several priorities at once", async () => {
+    await library.setPriority(await findPostId("Fresh news"), "high");
+    await library.setPriority(await findPostId("100% real"), "mediocre");
+    await library.setPriority(await findPostId("Old news"), "low");
+    expect(await titles({ priorities: ["high", "low"] })).toEqual(["Fresh news", "Old news"]);
+  });
+
   it("renames and deletes lists, keeping the posts themselves", async () => {
     const freshId = await findPostId("Fresh news");
     await library.saveToList(freshId, "Favorites", null);
@@ -206,7 +224,7 @@ describe("Library", () => {
     expect(await titles({ prioritizedBefore: clock.time })).toEqual(["Old news"]);
     await library.clearPriorities([freshId]);
     await library.restoreFeed(beta.id);
-    expect(await titles({ priority: "high" })).toEqual(["100% real", "Old news"]);
+    expect(await titles({ priorities: ["high"] })).toEqual(["100% real", "Old news"]);
   });
 
   it("forgets what lets feeds answer that nothing changed", async () => {

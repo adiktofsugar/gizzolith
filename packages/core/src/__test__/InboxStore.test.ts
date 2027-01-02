@@ -132,6 +132,6 @@ describe("InboxStore", () => {
     await prioritizeBatch();
     await inbox.clearLastPrioritized();
     expect([inbox.isPromptBold, inbox.lastPrioritizedAt]).toEqual([true, null]);
-    expect(await library.countPosts({ priority: "high" })).toBe(10);
+    expect(await library.countPosts({ priorities: ["high"] })).toBe(10);
   });
 });

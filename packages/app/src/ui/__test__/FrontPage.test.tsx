@@ -2,6 +2,7 @@ import {
   AsyncState,
   ContentQueue,
   FeedStore,
+  FrontPageFilterStore,
   type Library,
   ListPageScrollStore,
   PostOpeningStore,
@@ -55,6 +56,7 @@ describe("FrontPage", () => {
     const postOpenings = new Map([[1, "Small opening"], [2, "Big opening"]]);
     const services = new Map<Token<unknown>, unknown>([
       [FeedStore, feeds],
+      [FrontPageFilterStore, { postFilter: {}, isActive: false }],
       [ContentQueue, { finishedCount: 0, stateOf: (post: Post) => post.content, moveToFront: vi.fn() }],
       [PostOpeningStore, { postOpenings, load: loadPostOpenings, asyncStates: { load: new AsyncState() } }],
       [PostEditor, { setPriority }],

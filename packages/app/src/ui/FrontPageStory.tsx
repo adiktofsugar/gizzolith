@@ -64,6 +64,11 @@ export function FrontPageStory({ post, postOpening, style }: FrontPageStoryProps
           <Text size="sm" c="dimmed" component="time" dateTime={new Date(post.date).toISOString()}>
             {dateFormat.format(post.date)}
           </Text>
+          {post.doneAt !== null && (
+            <Text size="sm" c="dimmed" fw={700}>
+              Done
+            </Text>
+          )}
         </Group>
         {postOpening && <p className={classes.postOpening}>{postOpening}</p>}
         <div className={classes.footer} inert={isOpen}>

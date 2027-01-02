@@ -1,0 +1,59 @@
+/* Takes no space, so that the button is over the end of the date line until that scrolls away. */
+.toggle {
+  position: sticky;
+  z-index: 2;
+  top: 4px;
+  display: flex;
+  justify-content: flex-end;
+  height: 0;
+}
+
+.button {
+  /* The date line's border and padding. */
+  margin-top: 5px;
+
+  &[data-floating] {
+    border-color: var(--mantine-color-default-border);
+    background: var(--mantine-color-body);
+    box-shadow: var(--mantine-shadow-sm);
+  }
+}
+
+.line {
+  padding-block: 4px;
+  border-top: 3px double var(--mantine-color-text);
+  border-bottom: 1px solid var(--mantine-color-text);
+}
+
+.pane {
+  background: var(--mantine-color-body);
+
+  &[data-pinned] {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+
+    .filters {
+      /* Leaves room for the button. */
+      padding-right: 40px;
+    }
+  }
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  padding-block: var(--mantine-spacing-xs);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.choice {
+  flex: 1 1 8rem;
+  max-width: 16rem;
+}
+
+.clear {
+  margin-left: auto;
+}

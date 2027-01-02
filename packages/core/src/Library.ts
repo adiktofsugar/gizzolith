@@ -122,7 +122,10 @@ export interface PostDetails extends Post {
 export interface PostFilter {
   text?: string;
   feedId?: number;
-  priority?: Priority;
+  /** Matches any of these. */
+  priorities?: Priority[];
+  /** Leaves out posts that aren't saved to this list, without changing the order as `listId` does. */
+  savedTo?: number;
   /** Lists what was saved to a list instead: latest first, including posts of removed feeds. */
   listId?: number;
   prioritized?: boolean;
@@ -212,14 +215,15 @@ function hasContentStatus(status: ContentStatus): SQL {
 }
 
 function matchesFilter(filter: PostFilter): SQL | undefined {
-  const { text = "", feedId, priority, prioritized, unprioritized, prioritizedSince, prioritizedBefore } = filter;
-  const { since, before, unfinished, contentStatus } = filter;
+  const { text = "", feedId, priorities, prioritized, unprioritized, prioritizedSince, prioritizedBefore } = filter;
+  const { savedTo, since, before, unfinished, contentStatus } = filter;
   const words = text.split(/\s+/).filter(Boolean);
   // `and` leaves out conditions that are undefined.
   return and(
     isListed(filter),
     feedId === undefined ? undefined : eq(post.feedId, feedId),
-    priority && eq(postPriority.priority, priority),
+    priorities && inArray(postPriority.priority, priorities),
+    savedTo === undefined ? undefined : isNotNull(savedPost.postId),
     prioritized ? isNotNull(postPriority.postId) : undefined,
     unprioritized ? isNull(postPriority.postId) : undefined,
     prioritizedSince === undefined ? undefined : gte(postPriority.prioritizedAt, prioritizedSince),
@@ -548,7 +552,7 @@ export class Library {
   }
 
   private selectPosts(filter: PostFilter) {
-    const { listId } = filter;
+    const listId = filter.listId ?? filter.savedTo;
     const isInList = listId === undefined ? sql`false` : eq(savedPost.listId, listId);
     return this.database.orm
       .select({ ...postColumns, listNote: savedPost.note })

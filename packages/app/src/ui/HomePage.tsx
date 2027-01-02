@@ -32,12 +32,14 @@ export const HomePage = observer(function HomePage() {
   );
   if (!inbox.isLoaded) return loadStatus;
   return (
-    <Stack gap="lg">
+    <div>
       <Masthead />
-      {loadStatus}
-      <NewPostsBanner />
-      <FrontPage />
-      <OlderPostsBanner />
-    </Stack>
+      <Stack gap="lg" mt="lg">
+        {loadStatus}
+        <NewPostsBanner />
+        <FrontPage />
+        <OlderPostsBanner />
+      </Stack>
+    </div>
   );
 });

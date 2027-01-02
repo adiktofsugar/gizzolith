@@ -1,4 +1,11 @@
-import { ContentQueue, layOutFrontPage, PostOpeningStore, type Post, type PostFilter, type StoryArea } from "@feed-reader/core";
+import {
+  ContentQueue,
+  FrontPageFilterStore,
+  layOutFrontPage,
+  PostOpeningStore,
+  type Post,
+  type StoryArea,
+} from "@feed-reader/core";
 import { observer } from "mobx-react-lite";
 import { type CSSProperties, useEffect } from "react";
 import { ErrorAlert } from "./ErrorAlert.tsx";
@@ -7,8 +14,6 @@ import { PostList } from "./PostList.tsx";
 import { FrontPageStory } from "./FrontPageStory.tsx";
 import { useService } from "./hooks.ts";
 import { useClearedErrors } from "./use-cleared-errors.ts";
-
-const READING_LIST: PostFilter = { prioritized: true, unfinished: true };
 
 /** Only CSS knows how many columns there are, so it picks one of these. */
 function describeAreas(posts: Post[]): CSSProperties[] {
@@ -50,13 +55,15 @@ const StoryGrid = observer(function StoryGrid({ posts }: { posts: Post[] }) {
   );
 });
 
-/** Posts with a priority that are still to be read, newest first. The higher the priority, the larger the story. */
-export function FrontPage() {
+/** Posts with a priority, newest first. The higher the priority, the larger the story. */
+export const FrontPage = observer(function FrontPage() {
+  const { postFilter, isActive } = useService(FrontPageFilterStore);
+  const emptyMessage = isActive ? "No posts match these filters." : "Posts you prioritize are listed here.";
   return (
     <section aria-label="Reading list">
-      <PostList filter={READING_LIST} emptyMessage="Posts you prioritize are listed here.">
+      <PostList filter={postFilter} emptyMessage={emptyMessage}>
         {(posts) => <StoryGrid posts={posts} />}
       </PostList>
     </section>
   );
-}
+});

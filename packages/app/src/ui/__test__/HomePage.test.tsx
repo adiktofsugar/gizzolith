@@ -2,6 +2,7 @@ import {
   AddFeedStore,
   ContentQueue,
   FeedStore,
+  FrontPageFilterStore,
   InboxStore,
   type Library,
   ListPageScrollStore,
@@ -10,6 +11,7 @@ import {
   PostListStore,
   PostListStoreFactory,
   PrioritizingStore,
+  SavedListStore,
 } from "@feed-reader/core";
 import type { Token } from "@needle-di/core";
 import { render, screen } from "@testing-library/react";
@@ -49,9 +51,18 @@ describe("HomePage", () => {
       const matching = before === undefined ? counts : olderCounts;
       return matching[contentStatus!];
     });
-    const library = { listPosts, countPosts, findLastPrioritized: async () => lastPrioritized } as unknown as Library;
+    const library = {
+      listPosts,
+      countPosts,
+      findLastPrioritized: async () => lastPrioritized,
+      listSavedLists: async () => [{ id: 3, name: "Recipes", postCount: 1 }],
+    } as unknown as Library;
+    const feeds = { revision: 0, feeds: [{ id: 1, title: "Alpha" }] } as unknown as FeedStore;
+    const savedLists = new SavedListStore(library, feeds);
     const services = new Map<Token<unknown>, unknown>([
-      [FeedStore, { revision: 0, feeds: [{ id: 1 }] }],
+      [FeedStore, feeds],
+      [SavedListStore, savedLists],
+      [FrontPageFilterStore, new FrontPageFilterStore(feeds, savedLists)],
       [AddFeedStore, {}],
       [ContentQueue, { finishedCount: 0, moveToFront: vi.fn() }],
       [InboxStore, new InboxStore(library, { now: () => NOW })],
@@ -114,5 +125,29 @@ describe("HomePage", () => {
     await user.click(button);
     expect(listPosts).toHaveBeenLastCalledWith(expect.objectContaining({ before: NOW - 7 * DAY_MS }), 10);
     expect(startBatch).toHaveBeenCalledOnce();
+  });
+
+  it("filters the reading list from a bar that starts out closed", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const toggle = await screen.findByRole("button", { name: "Filters" });
+    expect(toggle.ariaExpanded).toBe("false");
+    expect(screen.queryByRole("checkbox", { name: "High" })).toBeNull();
+
+    await user.click(toggle);
+    expect(toggle.ariaExpanded).toBe("true");
+    await user.click(await screen.findByRole("checkbox", { name: "High" }));
+    await user.click(screen.getByRole("switch", { name: "Show done" }));
+    await user.click(screen.getByRole("combobox", { name: "Feed" }));
+    await user.click(await screen.findByRole("option", { name: "Alpha" }));
+    await user.click(screen.getByRole("combobox", { name: "List" }));
+    await user.click(await screen.findByRole("option", { name: "Recipes" }));
+    const filter = { prioritized: true, unfinished: false, priorities: ["high"], feedId: 1, savedTo: 3 };
+    expect(listPosts).toHaveBeenLastCalledWith(filter, expect.any(Number));
+    expect(await screen.findByText("No posts match these filters.")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    expect(listPosts).toHaveBeenLastCalledWith({ prioritized: true, unfinished: true }, expect.any(Number));
+    expect(await screen.findByText("Posts you prioritize are listed here.")).toBeTruthy();
   });
 });

@@ -36,6 +36,7 @@ export {
   type SavedPlace,
 } from "./Library.ts";
 export { type DateRange, findTimeSpan, LAST_WEEK } from "./date-range.ts";
+export { FrontPageFilterStore } from "./FrontPageFilterStore.ts";
 export { layOutFrontPage, type StoryArea } from "./front-page-layout.ts";
 export { ImageAddresses } from "./ImageAddresses.ts";
 export { type InboxAge, InboxStore } from "./InboxStore.ts";
